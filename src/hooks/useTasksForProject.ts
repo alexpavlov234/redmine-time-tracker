@@ -12,26 +12,26 @@ const projectTasksCache = new Map<string, RedmineIssue[]>();
 /// <param name="projectId">Selected project ID or 'my_issues'.</param>
 /// <returns>Tasks list, loading flag, and error message.</returns>
 export const useTasksForProject = (projectId: string | null) => {
-  const [tasks, setTasks] = useState<RedmineIssue[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [state, setState] = useState<{
+    projectId: string | null;
+    tasks: RedmineIssue[];
+    error: string | null;
+  }>({
+    projectId: null,
+    tasks: [],
+    error: null,
+  });
+
+  const cachedTasks = projectId ? projectTasksCache.get(projectId) : undefined;
 
   useEffect(() => {
-    if (!projectId) {
-      setTasks([]);
-      return;
-    }
-
-    if (projectTasksCache.has(projectId)) {
-      setTasks(projectTasksCache.get(projectId)!);
+    if (!projectId || projectTasksCache.has(projectId)) {
       return;
     }
 
     let cancelled = false;
 
     const fetchTasks = async () => {
-      setIsLoading(true);
-      setError(null);
       try {
         let endpoint: string;
         if (projectId === 'my_issues') {
@@ -44,17 +44,13 @@ export const useTasksForProject = (projectId: string | null) => {
         cacheIssues(fetched);
         projectTasksCache.set(projectId, fetched);
         if (!cancelled) {
-          setTasks(fetched);
+          setState({ projectId, tasks: fetched, error: null });
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         if (!cancelled) {
+          const message = err instanceof Error ? err.message : 'Failed to load tasks';
           console.error('Failed to load tasks:', err);
-          setError(err.message || 'Failed to load tasks');
-          setTasks([]);
-        }
-      } finally {
-        if (!cancelled) {
-          setIsLoading(false);
+          setState({ projectId, tasks: [], error: message });
         }
       }
     };
@@ -63,5 +59,18 @@ export const useTasksForProject = (projectId: string | null) => {
     return () => { cancelled = true; };
   }, [projectId]);
 
-  return { tasks, isLoading, error };
+  if (!projectId) {
+    return { tasks: [] as RedmineIssue[], isLoading: false, error: null };
+  }
+
+  if (cachedTasks !== undefined) {
+    return { tasks: cachedTasks, isLoading: false, error: null };
+  }
+
+  const isStale = state.projectId !== projectId;
+  return {
+    tasks: isStale ? [] : state.tasks,
+    isLoading: isStale,
+    error: isStale ? null : state.error,
+  };
 };

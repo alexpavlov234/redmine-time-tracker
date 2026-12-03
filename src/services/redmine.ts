@@ -390,7 +390,8 @@ export async function getTimeEntryActivities(): Promise<any[]> {
     }
     try {
         const response = await redmineApiRequest('/enumerations/time_entry_activities.json');
-        const activities: any[] = response.time_entry_activities || [];
+        const rawActivities: any[] = response.time_entry_activities || [];
+        const activities = rawActivities.filter(a => a.active !== false);
         cachedGlobalActivities = activities;
         return activities;
     } catch (error) {
@@ -490,7 +491,8 @@ export async function getProjectActivities(projectId: string | number) {
     }
     try {
         const response = await redmineApiRequest(`/projects/${projectId}.json?include=time_entry_activities`);
-        const activities = response.project?.time_entry_activities || [];
+        const rawActivities: any[] = response.project?.time_entry_activities || [];
+        const activities = rawActivities.filter(a => a.active !== false);
         projectActivitiesCache.set(key, activities);
         return activities;
     } catch (error) {

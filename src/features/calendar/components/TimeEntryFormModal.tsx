@@ -111,34 +111,47 @@ export const TimeEntryFormModal: React.FC<TimeEntryFormModalProps> = ({
 
   const { activities: projectActivities } = useActivitiesForProject(form.values.projectId || null, isOpen);
 
+  const currentProjectId = form.values.projectId;
+
   const additionalTaskOptions = useMemo(() => {
     const options: Array<{ value: string; label: string }> = [];
+    const matchesProject = (entryProjectId?: string | number | null) =>
+      !currentProjectId ||
+      currentProjectId === 'my_issues' ||
+      !entryProjectId ||
+      String(entryProjectId) === currentProjectId;
+
     const sourceEntry = editEntry || copyEntry;
-    if (sourceEntry?.issue) {
+    if (sourceEntry?.issue && matchesProject(sourceEntry.project?.id)) {
       options.push({
         value: sourceEntry.issue.id.toString(),
         label: `#${sourceEntry.issue.id} - ${sourceEntry.issue.subject || (sourceEntry.issue as any).name || ''}`,
       });
     }
-    if (editStagedEntry?.issueId) {
+    if (editStagedEntry?.issueId && matchesProject(editStagedEntry.projectId)) {
       options.push({
         value: editStagedEntry.issueId.toString(),
         label: `#${editStagedEntry.issueId} - ${editStagedEntry.issueSubject || ''}`,
       });
     }
     const preset = presets.find(p => p.id === selectedPresetId);
-    if (preset && preset.taskId && preset.taskSubject) {
+    if (preset && preset.taskId && preset.taskSubject && matchesProject(preset.projectId)) {
       options.push({
         value: preset.taskId,
         label: `#${preset.taskId} - ${preset.taskSubject}`,
       });
     }
     return options;
-  }, [editEntry, editStagedEntry, copyEntry, presets, selectedPresetId]);
+  }, [editEntry, editStagedEntry, copyEntry, presets, selectedPresetId, currentProjectId]);
 
   const additionalActivityOptions = useMemo(() => {
+    const matchesProject = (entryProjectId?: string | number | null) =>
+      !currentProjectId ||
+      !entryProjectId ||
+      String(entryProjectId) === currentProjectId;
+
     const sourceEntry = editEntry || copyEntry;
-    if (sourceEntry?.activity) {
+    if (sourceEntry?.activity && matchesProject(sourceEntry.project?.id)) {
       return [
         {
           value: sourceEntry.activity.id.toString(),
@@ -146,7 +159,7 @@ export const TimeEntryFormModal: React.FC<TimeEntryFormModalProps> = ({
         },
       ];
     }
-    if (editStagedEntry?.activityId) {
+    if (editStagedEntry?.activityId && matchesProject(editStagedEntry.projectId)) {
       return [
         {
           value: editStagedEntry.activityId.toString(),
@@ -155,7 +168,7 @@ export const TimeEntryFormModal: React.FC<TimeEntryFormModalProps> = ({
       ];
     }
     return [];
-  }, [editEntry, editStagedEntry, copyEntry]);
+  }, [editEntry, editStagedEntry, copyEntry, currentProjectId]);
 
   const handleApplyPreset = (presetId: string | null, presetOverride?: TimeLogPreset | null) => {
     setSelectedPresetId(presetId);
@@ -163,10 +176,10 @@ export const TimeEntryFormModal: React.FC<TimeEntryFormModalProps> = ({
 
     const preset = presetOverride || presets.find(p => p.id === presetId);
     if (preset) {
-      if (preset.projectId) form.setFieldValue('projectId', preset.projectId);
-      if (preset.taskId) form.setFieldValue('taskId', preset.taskId);
+      form.setFieldValue('projectId', preset.projectId || '');
+      form.setFieldValue('taskId', preset.taskId || '');
       setSelectedTaskSubject(preset.taskSubject || '');
-      if (preset.activityId) form.setFieldValue('activityId', preset.activityId);
+      form.setFieldValue('activityId', preset.activityId || '');
       if (preset.hours) form.setFieldValue('hours', preset.hours);
       if (preset.comments !== undefined) form.setFieldValue('comments', preset.comments);
       if (preset.isBillable !== undefined) {
@@ -337,7 +350,7 @@ export const TimeEntryFormModal: React.FC<TimeEntryFormModalProps> = ({
 
       return changed ? updated : prev;
     });
-  }, [isOpen, isEditing, customFields]);
+  }, [isOpen, isEditing, isEditingStaged, customFields]);
 
   const [isSavePresetModalOpen, setIsSavePresetModalOpen] = useState(false);
 
@@ -586,6 +599,8 @@ export const TimeEntryFormModal: React.FC<TimeEntryFormModalProps> = ({
                     disabled={isSubmitting}
                     additionalTaskOptions={additionalTaskOptions}
                     additionalActivityOptions={additionalActivityOptions}
+                    taskError={form.errors.taskId}
+                    activityError={form.errors.activityId}
                   />
 
                   {/* Side-by-side: Hours & Date */}

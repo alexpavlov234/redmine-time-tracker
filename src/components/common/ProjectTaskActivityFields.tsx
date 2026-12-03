@@ -42,6 +42,12 @@ export interface ProjectTaskActivityFieldsProps {
   hideActivity?: boolean;
   /// <summary>Layout arrangement of the fields: 'stacked' (vertical) or 'standard' (project/activity/task rows).</summary>
   layout?: 'stacked' | 'standard';
+  /// <summary>Optional validation error message for the project field.</summary>
+  projectError?: React.ReactNode;
+  /// <summary>Optional validation error message for the task field.</summary>
+  taskError?: React.ReactNode;
+  /// <summary>Optional validation error message for the activity field.</summary>
+  activityError?: React.ReactNode;
 }
 
 /// <summary>
@@ -64,12 +70,18 @@ export const ProjectTaskActivityFields: React.FC<ProjectTaskActivityFieldsProps>
   additionalActivityOptions = [],
   hideActivity = false,
   layout = 'standard',
+  projectError,
+  taskError,
+  activityError,
 }) => {
   const { getProjectSelectData, ensureProjectsLoaded, isLoadingProjects } = useProjects();
   const { t } = useLanguage();
   const [loadedTask, setLoadedTask] = useState<RedmineIssue | null>(null);
   const [isLoadingIssue, setIsLoadingIssue] = useState(false);
+  const [pendingActivityTaskId, setPendingActivityTaskId] = useState<string | null>(null);
   const lastSearchedIdRef = useRef<string>('');
+  const quickLoadSeqRef = useRef<number>(0);
+  const userTypedTaskIdRef = useRef<boolean>(false);
 
   // Ensure projects are loaded if a project ID is already pre-selected (e.g. from edit/preset/issue lookup)
   useEffect(() => {
@@ -96,7 +108,7 @@ export const ProjectTaskActivityFields: React.FC<ProjectTaskActivityFieldsProps>
       label: `${a.name}${a.is_default ? ' (default)' : ''}`,
     }));
 
-    // Append any extra activity options (e.g. historical entry activity)
+    // Append any extra activity options (e.g. historical entry activity for the same project)
     additionalActivityOptions.forEach(extra => {
       if (!options.some(o => o.value === extra.value)) {
         options.unshift(extra);
@@ -113,8 +125,14 @@ export const ProjectTaskActivityFields: React.FC<ProjectTaskActivityFieldsProps>
     // From project/my issues
     projectTasks.forEach(item => map.set(item.id.toString(), `#${item.id} - ${item.subject}`));
 
-    // From loaded task
-    if (loadedTask) {
+    // From loaded task (only if it matches the selected project or no specific project is selected)
+    if (
+      loadedTask &&
+      (!projectId ||
+        projectId === 'my_issues' ||
+        !loadedTask.project?.id ||
+        loadedTask.project.id.toString() === projectId)
+    ) {
       map.set(loadedTask.id.toString(), `#${loadedTask.id} - ${loadedTask.subject}`);
     }
 
@@ -126,61 +144,52 @@ export const ProjectTaskActivityFields: React.FC<ProjectTaskActivityFieldsProps>
     });
 
     return Array.from(map.entries()).map(([value, label]) => ({ value, label }));
-  }, [projectTasks, loadedTask, additionalTaskOptions]);
-
-  /// <summary>
-  /// Finds and applies the last used activity for the given task ID.
-  /// </summary>
-  /// <param name="cleanTaskId">Task ID without hash prefix.</param>
-  const applyLastActivityForTask = useCallback(
-    async (cleanTaskId: string) => {
-      if (!cleanTaskId) return;
-      try {
-        const lastActId = await getLastActivityForTask(cleanTaskId);
-        if (lastActId) {
-          onActivityChange(lastActId);
-        } else if (!activityId && defaultActivityId) {
-          onActivityChange(defaultActivityId.toString());
-        }
-      } catch {
-        if (!activityId && defaultActivityId) {
-          onActivityChange(defaultActivityId.toString());
-        }
-      }
-    },
-    [activityId, defaultActivityId, onActivityChange]
-  );
+  }, [projectTasks, loadedTask, projectId, additionalTaskOptions]);
 
   /// <summary>
   /// Fetches an issue by ID from Redmine, auto-populates project and task subject,
-  /// and looks up the last used activity for this task.
+  /// and schedules last-used activity resolution once the issue's project activities load.
   /// </summary>
   /// <param name="rawId">Raw user input task identifier.</param>
+  /// <param name="isUserAction">Whether triggered by direct user input (versus background project resolution).</param>
   const handleQuickLoad = useCallback(
-    async (rawId: string) => {
+    async (rawId: string, isUserAction: boolean = true) => {
       const cleanId = rawId.replace(/^#/, '').trim();
       if (!cleanId || isNaN(Number(cleanId)) || cleanId === lastSearchedIdRef.current) return;
 
+      const seq = ++quickLoadSeqRef.current;
       lastSearchedIdRef.current = cleanId;
+      userTypedTaskIdRef.current = false;
       setIsLoadingIssue(true);
       try {
         const issue = await getIssue(parseInt(cleanId, 10));
+        if (seq !== quickLoadSeqRef.current) return;
+
         setLoadedTask(issue);
         onTaskChange(issue.id.toString(), issue);
 
-        if (issue.project?.id) {
-          onProjectChange(issue.project.id.toString());
+        const issueProjectId = issue.project?.id ? issue.project.id.toString() : '';
+        if (isUserAction) {
+          setPendingActivityTaskId(issue.id.toString());
         }
 
-        // Auto-select last activity for this task
-        applyLastActivityForTask(issue.id.toString());
+        if (issueProjectId && issueProjectId !== projectId) {
+          onProjectChange(issueProjectId);
+          if (isUserAction) {
+            onActivityChange('');
+          }
+        }
       } catch (error) {
-        console.warn(`Could not load issue #${cleanId}:`, error);
+        if (seq === quickLoadSeqRef.current) {
+          console.warn(`Could not load issue #${cleanId}:`, error);
+        }
       } finally {
-        setIsLoadingIssue(false);
+        if (seq === quickLoadSeqRef.current) {
+          setIsLoadingIssue(false);
+        }
       }
     },
-    [onTaskChange, onProjectChange, applyLastActivityForTask]
+    [projectId, onTaskChange, onProjectChange, onActivityChange]
   );
 
   /// <summary>
@@ -189,39 +198,107 @@ export const ProjectTaskActivityFields: React.FC<ProjectTaskActivityFieldsProps>
   /// </summary>
   useEffect(() => {
     if (!taskId) {
+      quickLoadSeqRef.current += 1;
       setLoadedTask(null);
+      setPendingActivityTaskId(null);
       lastSearchedIdRef.current = '';
+      userTypedTaskIdRef.current = false;
     }
   }, [taskId]);
 
   // Debounced auto-fetch when user types task ID (500ms after typing digits)
+  // or immediately when a taskId is pre-populated without a specific projectId.
   useEffect(() => {
     const clean = taskId.replace(/^#/, '').trim();
     if (!clean || isNaN(Number(clean)) || clean === lastSearchedIdRef.current) return;
 
+    const needsProjectResolution = !projectId || projectId === 'my_issues';
+    if (!userTypedTaskIdRef.current && !needsProjectResolution) {
+      // Pre-populated taskId with a known projectId (e.g. edit/copy/preset) — do not overwrite existing activity
+      lastSearchedIdRef.current = clean;
+      return;
+    }
+
+    const isUserTyped = userTypedTaskIdRef.current;
     const timer = setTimeout(() => {
-      handleQuickLoad(taskId);
-    }, 500);
+      handleQuickLoad(taskId, isUserTyped);
+    }, isUserTyped ? 500 : 0);
 
     return () => clearTimeout(timer);
-  }, [taskId, handleQuickLoad]);
+  }, [taskId, projectId, handleQuickLoad]);
 
-  // Pre-select user's last activity when activities load if none is set
+  // Validate current activity against loaded project activities and auto-select a valid activity
+  // when empty, invalid for the current project, or when the user switched to a different task.
   useEffect(() => {
-    if (!activityId && projectActivities.length > 0) {
-      if (taskId) {
-        applyLastActivityForTask(taskId);
-      } else {
-        getLastUserActivity().then(actId => {
-          if (actId && projectActivities.some(a => a.id.toString() === actId)) {
-            onActivityChange(actId);
-          } else if (defaultActivityId) {
-            onActivityChange(defaultActivityId.toString());
-          }
-        });
+    if (hideActivity || isLoadingActivities) return;
+
+    const isCurrentActivityValid = Boolean(
+      activityId && activityOptions.some(o => o.value === activityId)
+    );
+
+    if (projectActivities.length === 0) {
+      if (activityId && !isCurrentActivityValid) {
+        onActivityChange('');
       }
+      return;
     }
-  }, [projectActivities, defaultActivityId, taskId, activityId, applyLastActivityForTask, onActivityChange]);
+
+    const cleanCurrentTask = taskId.replace(/^#/, '').trim();
+    const needsTaskLookup = Boolean(
+      pendingActivityTaskId && pendingActivityTaskId === cleanCurrentTask
+    );
+
+    if (isCurrentActivityValid && !needsTaskLookup) {
+      return;
+    }
+
+    let cancelled = false;
+    const validIds = projectActivities.map(a => a.id.toString());
+    const fallbackId = defaultActivityId ? defaultActivityId.toString() : '';
+
+    const resolveActivity = async () => {
+      try {
+        if (cleanCurrentTask) {
+          const lastActId = await getLastActivityForTask(cleanCurrentTask, validIds);
+          if (cancelled) return;
+          setPendingActivityTaskId(null);
+          if (lastActId && validIds.includes(lastActId)) {
+            if (lastActId !== activityId) onActivityChange(lastActId);
+          } else if (fallbackId !== activityId) {
+            onActivityChange(fallbackId);
+          }
+        } else {
+          const userActId = await getLastUserActivity();
+          if (cancelled) return;
+          if (userActId && validIds.includes(userActId)) {
+            if (userActId !== activityId) onActivityChange(userActId);
+          } else if (fallbackId !== activityId) {
+            onActivityChange(fallbackId);
+          }
+        }
+      } catch {
+        if (!cancelled) {
+          setPendingActivityTaskId(null);
+          if (fallbackId !== activityId) {
+            onActivityChange(fallbackId);
+          }
+        }
+      }
+    };
+
+    resolveActivity();
+    return () => { cancelled = true; };
+  }, [
+    hideActivity,
+    isLoadingActivities,
+    projectActivities,
+    activityOptions,
+    defaultActivityId,
+    taskId,
+    activityId,
+    pendingActivityTaskId,
+    onActivityChange,
+  ]);
 
   /// <summary>
   /// Handles selecting a task from the Task Name dropdown.
@@ -229,29 +306,54 @@ export const ProjectTaskActivityFields: React.FC<ProjectTaskActivityFieldsProps>
   /// <param name="val">Selected task ID string.</param>
   const handleTaskDropdownSelect = (val: string | null) => {
     const selectedId = val || '';
-    onTaskChange(selectedId);
-    if (!selectedId) return;
+    quickLoadSeqRef.current += 1;
+    userTypedTaskIdRef.current = false;
 
-    lastSearchedIdRef.current = selectedId;
-    const task = projectTasks.find(item => item.id.toString() === selectedId) || (loadedTask?.id.toString() === selectedId ? loadedTask : null);
-
-    if (task?.project?.id) {
-      onProjectChange(task.project.id.toString());
+    if (!selectedId) {
+      setPendingActivityTaskId(null);
+      onTaskChange('', null);
+      return;
     }
 
-    applyLastActivityForTask(selectedId);
+    lastSearchedIdRef.current = selectedId;
+    const task =
+      projectTasks.find(item => item.id.toString() === selectedId) ||
+      (loadedTask?.id.toString() === selectedId ? loadedTask : null);
+
+    onTaskChange(selectedId, task);
+    setPendingActivityTaskId(selectedId);
+
+    const taskProjectId = task?.project?.id?.toString();
+    if (taskProjectId && taskProjectId !== projectId) {
+      onProjectChange(taskProjectId);
+      onActivityChange('');
+    }
   };
 
   /// <summary>
-  /// Handles project dropdown change. Clears task if switching to a non-matching project.
+  /// Handles project dropdown change. Clears activity and clears task if switching to a non-matching project.
   /// </summary>
   /// <param name="val">Selected project ID string.</param>
   const handleProjectDropdownChange = (val: string | null) => {
     const newProjectId = val || '';
+    if (newProjectId === projectId) return;
+
+    quickLoadSeqRef.current += 1;
+    userTypedTaskIdRef.current = false;
+    setPendingActivityTaskId(null);
+
+    const loadedTaskProjectId = loadedTask?.project?.id?.toString();
+    const shouldClearTask =
+      !newProjectId ||
+      (newProjectId !== 'my_issues' &&
+        Boolean(taskId) &&
+        loadedTaskProjectId !== newProjectId);
+
     onProjectChange(newProjectId);
-    if (!newProjectId) {
-      onTaskChange('');
-      onActivityChange('');
+    onActivityChange('');
+
+    if (shouldClearTask) {
+      onTaskChange('', null);
       lastSearchedIdRef.current = '';
       setLoadedTask(null);
     }
@@ -263,6 +365,7 @@ export const ProjectTaskActivityFields: React.FC<ProjectTaskActivityFieldsProps>
   /// <param name="val">Selected activity ID string.</param>
   const handleActivitySelect = (val: string | null) => {
     const actId = val || '';
+    setPendingActivityTaskId(null);
     onActivityChange(actId);
     if (taskId && actId) {
       setLastActivityForTask(taskId, actId);
@@ -284,6 +387,7 @@ export const ProjectTaskActivityFields: React.FC<ProjectTaskActivityFieldsProps>
       nothingFoundMessage={isLoadingProjects ? t('loadingProjects') : t('noProjectsFound')}
       rightSection={isLoadingProjects ? <Loader size="xs" /> : undefined}
       disabled={disabled}
+      error={projectError}
     />
   );
 
@@ -294,18 +398,24 @@ export const ProjectTaskActivityFields: React.FC<ProjectTaskActivityFieldsProps>
         placeholder="ID..."
         w={110}
         value={taskId}
-        onChange={e => onTaskChange(e.currentTarget.value)}
+        onChange={e => {
+          userTypedTaskIdRef.current = true;
+          onTaskChange(e.currentTarget.value);
+        }}
         onBlur={() => {
-          if (taskId) handleQuickLoad(taskId);
+          if (taskId && userTypedTaskIdRef.current) {
+            handleQuickLoad(taskId, true);
+          }
         }}
         onKeyDown={e => {
           if (e.key === 'Enter') {
             e.preventDefault();
-            if (taskId) handleQuickLoad(taskId);
+            if (taskId) handleQuickLoad(taskId, true);
           }
         }}
         disabled={disabled || isLoadingIssue}
         rightSection={isLoadingIssue ? <Loader size="xs" /> : undefined}
+        error={taskError ? true : undefined}
       />
       <Select
         label={t('taskNameLabel')}
@@ -318,6 +428,7 @@ export const ProjectTaskActivityFields: React.FC<ProjectTaskActivityFieldsProps>
         onChange={handleTaskDropdownSelect}
         disabled={disabled || isLoadingTasks}
         style={{ flex: 1 }}
+        error={taskError}
       />
     </Group>
   );
@@ -328,9 +439,10 @@ export const ProjectTaskActivityFields: React.FC<ProjectTaskActivityFieldsProps>
       placeholder={isLoadingActivities ? t('loadingActivities') : t('selectActivityPlaceholder')}
       data={activityOptions}
       withAsterisk={activityRequired}
-      value={activityId || null}
+      value={activityOptions.some(o => o.value === activityId) ? activityId : null}
       onChange={handleActivitySelect}
       disabled={disabled || isLoadingActivities}
+      error={activityError}
     />
   );
 

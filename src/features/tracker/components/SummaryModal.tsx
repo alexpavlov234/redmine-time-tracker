@@ -42,14 +42,20 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({ isOpen, onClose }) =
   const [selectedProjectId, setSelectedProjectId] = useState<string>('');
   const [selectedTaskId, setSelectedTaskId] = useState<string>('');
   const [selectedTaskSubject, setSelectedTaskSubject] = useState<string>('');
-  const { activities: projectActivities, defaultActivityId } = useActivitiesForProject(
-    activeTodo?.projectId || selectedProjectId || null,
-    isOpen
-  );
+  const [isResolvingProject, setIsResolvingProject] = useState(false);
+
+  const effectiveProjectId =
+    (selectedProjectId && selectedProjectId !== 'my_issues' ? selectedProjectId : null) ||
+    (activeTodo?.projectId && activeTodo.projectId !== 'my_issues' ? activeTodo.projectId : null);
+
+  const {
+    activities: projectActivities,
+    isLoading: isLoadingActivities,
+    defaultActivityId,
+  } = useActivitiesForProject(effectiveProjectId, isOpen && !isResolvingProject);
 
   const [comments, setComments] = useState('');
   const [activityId, setActivityId] = useState<string | null>(null);
-  const [isResolvingLastActivity, setIsResolvingLastActivity] = useState(false);
   const [customFieldValues, setCustomFieldValues] = useState<Record<number, string>>({});
   const [changeStatus, setChangeStatus] = useState(false);
   const [statusId, setStatusId] = useState<string | null>(null);
@@ -81,10 +87,10 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({ isOpen, onClose }) =
         setSelectedProjectId('');
         setSelectedTaskId('');
         setSelectedTaskSubject('');
+        setIsResolvingProject(false);
         setComments('');
         setManualHours(0.1);
         setActivityId(null);
-        setIsResolvingLastActivity(false);
         setSubmitResult(null);
         setChangeStatus(false);
         setStatusId(null);
@@ -98,10 +104,12 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({ isOpen, onClose }) =
       prevIsOpenRef.current = true;
 
       if (activeTodo?.taskId) {
-        setSelectedProjectId(activeTodo.projectId || '');
-        if (!activeTodo.projectId) {
+        const hasConcreteProject = Boolean(activeTodo.projectId && activeTodo.projectId !== 'my_issues');
+        setSelectedProjectId(hasConcreteProject ? activeTodo.projectId : '');
+        if (!hasConcreteProject) {
           const parsedTaskNum = parseInt(cleanTaskId(activeTodo.taskId), 10);
           if (!isNaN(parsedTaskNum) && parsedTaskNum > 0) {
+            setIsResolvingProject(true);
             getIssue(parsedTaskNum)
               .then((issue) => {
                 if (!prevIsOpenRef.current || !issue) return;
@@ -112,10 +120,20 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({ isOpen, onClose }) =
                   setSelectedTaskSubject(issue.subject);
                 }
               })
-              .catch(() => {});
+              .catch(() => {})
+              .finally(() => {
+                if (prevIsOpenRef.current) {
+                  setIsResolvingProject(false);
+                }
+              });
+          } else {
+            setIsResolvingProject(false);
           }
+        } else {
+          setIsResolvingProject(false);
         }
       } else {
+        setIsResolvingProject(false);
         setSelectedProjectId(allProjects.length > 0 ? allProjects[0].id.toString() : '');
         ensureProjectsLoaded();
       }
@@ -147,26 +165,8 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({ isOpen, onClose }) =
       }
       setManualHours(parseFloat(hoursCalc.toFixed(2)));
 
-      // Set activity from todo, or check last used activity for task
-      if (activeTodo?.activityId) {
-        setIsResolvingLastActivity(false);
-        setActivityId(String(activeTodo.activityId));
-      } else if (activeTodo?.taskId) {
-        setIsResolvingLastActivity(true);
-        getLastActivityForTask(activeTodo.taskId)
-          .then(actId => {
-            if (actId && prevIsOpenRef.current) {
-              setActivityId(actId);
-            }
-          })
-          .finally(() => {
-            if (prevIsOpenRef.current) {
-              setIsResolvingLastActivity(false);
-            }
-          });
-      } else {
-        setIsResolvingLastActivity(false);
-      }
+      // Pre-fill activity from todo if provided (will be validated once project activities load)
+      setActivityId(activeTodo?.activityId ? String(activeTodo.activityId) : null);
 
       // Initialize custom field values
       const initialValues: Record<number, string> = {};
@@ -210,13 +210,42 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({ isOpen, onClose }) =
   }, [isOpen, customFields]);
 
   /// <summary>
-  /// Auto-selects the project's default activity if no specific or last-used activity is set.
+  /// Validates the selected activity against the active task's project activities
+  /// and auto-selects the task's last valid activity or the project's default activity.
   /// </summary>
   useEffect(() => {
-    if (isOpen && !isResolvingLastActivity && !activityId && defaultActivityId && !activeTodo?.activityId) {
-      setActivityId(String(defaultActivityId));
+    if (!isOpen || !activeTodo?.taskId || isResolvingProject || isLoadingActivities) return;
+
+    const validIds = projectActivities.map(a => a.id.toString());
+    if (validIds.length === 0) {
+      if (activityId) setActivityId(null);
+      return;
     }
-  }, [isOpen, isResolvingLastActivity, activityId, defaultActivityId, activeTodo?.activityId]);
+
+    if (activityId && validIds.includes(activityId)) {
+      return;
+    }
+
+    let cancelled = false;
+    const fallbackId = defaultActivityId ? String(defaultActivityId) : null;
+
+    getLastActivityForTask(activeTodo.taskId, validIds)
+      .then(actId => {
+        if (cancelled) return;
+        if (actId && validIds.includes(actId)) {
+          setActivityId(actId);
+        } else {
+          setActivityId(fallbackId);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setActivityId(fallbackId);
+        }
+      });
+
+    return () => { cancelled = true; };
+  }, [isOpen, activeTodo?.taskId, isResolvingProject, isLoadingActivities, projectActivities, activityId, defaultActivityId]);
 
   const validateAndBuildCommon = () => {
     const rawIssueId = selectedTaskId || activeTodo?.taskId || '';
@@ -407,10 +436,11 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({ isOpen, onClose }) =
 
                   <Select
                     label={t('activityLabel')}
-                    placeholder={t('selectActivityPlaceholder')}
-                    value={activityId}
+                    placeholder={isLoadingActivities || isResolvingProject ? t('loadingActivities') : t('selectActivityPlaceholder')}
+                    value={projectActivities.some(a => a.id.toString() === activityId) ? activityId : null}
                     onChange={setActivityId}
                     data={projectActivities.map(a => ({ value: a.id.toString(), label: `${a.name}${a.is_default ? ` ${t('defaultTag')}` : ''}` }))}
+                    disabled={isSubmitting || isLoadingActivities || isResolvingProject}
                     required
                     style={{ flex: 1 }}
                   />
@@ -421,8 +451,11 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({ isOpen, onClose }) =
                 <ProjectTaskActivityFields
                   projectId={selectedProjectId}
                   onProjectChange={(val) => {
-                    setSelectedProjectId(val);
-                    if (!val) setSelectedTaskId('');
+                    if (selectedProjectId !== val) {
+                      setSelectedProjectId(val);
+                      if (!val) setSelectedTaskId('');
+                      setActivityId(null);
+                    }
                   }}
                   taskId={selectedTaskId}
                   onTaskChange={(val, task) => {

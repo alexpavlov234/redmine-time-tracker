@@ -7,16 +7,26 @@ export interface ActivityOption {
   is_default?: boolean;
 }
 
+const GLOBAL_KEY = '__global__';
+
 /// <summary>
 /// DIP-compliant hook: loads activities for a given project (or global activities if no project).
 /// Fetches project-specific activities first when a project is selected, falling back to global activities only if needed.
+/// Guarantees that stale activities from a previous project are never returned while a new project's activities are loading.
 /// </summary>
 /// <param name="projectId">Selected project ID or null.</param>
 /// <param name="enabled">Whether activity fetching is enabled (default true).</param>
 /// <returns>Loaded activities, loading flag, and default activity ID.</returns>
 export const useActivitiesForProject = (projectId: string | null, enabled: boolean = true) => {
-  const [activities, setActivities] = useState<ActivityOption[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const targetKey = projectId && projectId !== 'my_issues' ? projectId : GLOBAL_KEY;
+
+  const [state, setState] = useState<{
+    projectKey: string | null;
+    activities: ActivityOption[];
+  }>({
+    projectKey: null,
+    activities: [],
+  });
 
   useEffect(() => {
     if (!enabled) {
@@ -26,13 +36,14 @@ export const useActivitiesForProject = (projectId: string | null, enabled: boole
     let cancelled = false;
 
     const fetchActivities = async () => {
-      setIsLoading(true);
       try {
-        if (projectId && projectId !== 'my_issues') {
+        if (targetKey !== GLOBAL_KEY) {
           try {
-            const projActivities = await getProjectActivities(projectId);
+            const projActivities = await getProjectActivities(targetKey);
             if (projActivities.length > 0) {
-              if (!cancelled) setActivities(projActivities);
+              if (!cancelled) {
+                setState({ projectKey: targetKey, activities: projActivities });
+              }
               return;
             }
           } catch {
@@ -42,19 +53,23 @@ export const useActivitiesForProject = (projectId: string | null, enabled: boole
 
         const globalActivities = await getTimeEntryActivities();
         if (!cancelled) {
-          setActivities(globalActivities);
+          setState({ projectKey: targetKey, activities: globalActivities });
         }
       } catch (err) {
         console.error('Failed to load activities:', err);
-        if (!cancelled) setActivities([]);
-      } finally {
-        if (!cancelled) setIsLoading(false);
+        if (!cancelled) {
+          setState({ projectKey: targetKey, activities: [] });
+        }
       }
     };
 
     fetchActivities();
     return () => { cancelled = true; };
-  }, [projectId, enabled]);
+  }, [targetKey, enabled]);
+
+  const isStale = !enabled || state.projectKey !== targetKey;
+  const activities = isStale ? [] : state.activities;
+  const isLoading = enabled && isStale;
 
   const defaultActivityId = activities.find(a => a.is_default)?.id
     ?? (activities.length > 0 ? activities[0].id : null);

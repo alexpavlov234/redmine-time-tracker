@@ -100,17 +100,24 @@ export const BulkLogForm: React.FC<BulkLogFormProps> = ({ selectedDays, onSucces
     }
   }, [customFields]);
 
+  const currentProjectId = form.values.projectId;
+
   const additionalTaskOptions = useMemo(() => {
     const options: Array<{ value: string; label: string }> = [];
     const preset = presets.find(p => p.id === selectedPresetId);
-    if (preset && preset.taskId && preset.taskSubject) {
+    const matchesProject =
+      !currentProjectId ||
+      currentProjectId === 'my_issues' ||
+      !preset?.projectId ||
+      preset.projectId === currentProjectId;
+    if (preset && preset.taskId && preset.taskSubject && matchesProject) {
       options.push({
         value: preset.taskId,
         label: `#${preset.taskId} - ${preset.taskSubject}`,
       });
     }
     return options;
-  }, [presets, selectedPresetId]);
+  }, [presets, selectedPresetId, currentProjectId]);
 
   const handleApplyPreset = (presetId: string | null) => {
     setSelectedPresetId(presetId);
@@ -118,9 +125,10 @@ export const BulkLogForm: React.FC<BulkLogFormProps> = ({ selectedDays, onSucces
 
     const preset = presets.find(p => p.id === presetId);
     if (preset) {
-      if (preset.projectId) form.setFieldValue('projectId', preset.projectId);
-      if (preset.taskId) form.setFieldValue('taskId', preset.taskId);
-      if (preset.activityId) form.setFieldValue('activityId', preset.activityId);
+      form.setFieldValue('projectId', preset.projectId || '');
+      form.setFieldValue('taskId', preset.taskId || '');
+      setSelectedTaskSubject(preset.taskSubject || '');
+      form.setFieldValue('activityId', preset.activityId || '');
       if (preset.hours) form.setFieldValue('hours', preset.hours);
       if (preset.comments !== undefined) form.setFieldValue('comments', preset.comments);
       if (preset.isBillable !== undefined) {
@@ -352,6 +360,8 @@ export const BulkLogForm: React.FC<BulkLogFormProps> = ({ selectedDays, onSucces
               disabled={isDeploying}
               additionalTaskOptions={additionalTaskOptions}
               layout="stacked"
+              taskError={form.errors.taskId}
+              activityError={form.errors.activityId}
             />
 
             <NumberInput
