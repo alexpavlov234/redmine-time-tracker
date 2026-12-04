@@ -186,6 +186,9 @@ export async function redmineApiRequest(endpoint: string, method: string = 'GET'
                 }
             } catch (e2) {
                 clearDirectTimeout();
+                if ((e2 as any)?.isHttpError) {
+                    throw e2;
+                }
                 // Provide a combined error indicating proxy and direct both failed
                 const proxyErr = mapNetworkError(e, 'proxy').message;
                 const directErr = mapNetworkError(e2, 'direct').message;
@@ -501,6 +504,17 @@ export async function getProjectActivities(projectId: string | number) {
     }
 }
 
+/// <summary>
+/// Clears all in-memory Redmine API caches (e.g. when switching Redmine URL or API key).
+/// </summary>
+export function clearRedmineCaches(): void {
+    issueCache.clear();
+    cachedGlobalActivities = null;
+    projectActivitiesCache.clear();
+    cachedCustomFields = null;
+    inFlightGetRequests.clear();
+}
+
 /**
  * Sanitizes time entry data before sending to Redmine REST API.
  * Ensures issue_id/project_id/hours/activity_id are cleanly parsed and validated.
@@ -513,7 +527,7 @@ export function sanitizeTimeEntryData(data: Record<string, any>): Record<string,
 
     // 1. Sanitize issue_id
     if (data.issue_id !== undefined && data.issue_id !== null && data.issue_id !== '') {
-        const cleanIssueStr = String(data.issue_id).replace(/^#/, '').trim();
+        const cleanIssueStr = String(data.issue_id).trim().replace(/^#+/, '').trim();
         const parsedIssue = parseInt(cleanIssueStr, 10);
         if (!isNaN(parsedIssue) && parsedIssue > 0) {
             clean.issue_id = parsedIssue;
@@ -524,8 +538,7 @@ export function sanitizeTimeEntryData(data: Record<string, any>): Record<string,
     if (data.project_id !== undefined && data.project_id !== null && data.project_id !== '' && data.project_id !== 'my_issues') {
         const cleanProjStr = String(data.project_id).trim();
         if (cleanProjStr) {
-            const parsedProj = parseInt(cleanProjStr, 10);
-            const validProj = !isNaN(parsedProj) ? parsedProj : cleanProjStr;
+            const validProj = /^\d+$/.test(cleanProjStr) ? parseInt(cleanProjStr, 10) : cleanProjStr;
             // Redmine API rule: if issue_id is present, Redmine automatically resolves the project from the issue.
             // Sending project_id alongside issue_id can cause "Project is invalid" if project_id doesn't match the issue's project.
             if (!clean.issue_id) {

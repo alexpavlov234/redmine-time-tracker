@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useMemo, useCallback } from 'react';
+import React, { createContext, useContext, useState, useMemo, useCallback, useRef } from 'react';
 import type { StagedTimeEntry } from '../types';
 import {
   loadStagedEntries,
@@ -95,49 +95,57 @@ export const StagedEntriesProvider: React.FC<{ children: React.ReactNode }> = ({
     [persistUpdate]
   );
 
+  const inFlightIdsRef = useRef<Set<string>>(new Set());
+
   const executeBatchPush = useCallback(
     async (targets: StagedTimeEntry[]): Promise<PushBatchResult> => {
-      if (targets.length === 0) {
+      const eligibleTargets = targets.filter(entry => !inFlightIdsRef.current.has(entry.localId));
+      if (eligibleTargets.length === 0) {
         return { pushedCount: 0, failedCount: 0, errors: [] };
       }
 
+      eligibleTargets.forEach(entry => inFlightIdsRef.current.add(entry.localId));
       setIsPushing(true);
-      setPushProgress({ current: 0, total: targets.length });
+      setPushProgress({ current: 0, total: eligibleTargets.length });
 
-      const succeededIds = new Set<string>();
-      const errorMap = new Map<string, string>();
+      let pushedCount = 0;
       const errors: Array<{ localId: string; message: string }> = [];
 
-      for (let i = 0; i < targets.length; i++) {
-        const entry = targets[i];
-        try {
-          await pushSingleStagedEntryToRedmine(entry);
-          succeededIds.add(entry.localId);
-        } catch (err: any) {
-          const message = err?.message || 'Failed to send entry to Redmine';
-          errorMap.set(entry.localId, message);
-          errors.push({ localId: entry.localId, message });
+      try {
+        for (let i = 0; i < eligibleTargets.length; i++) {
+          const entry = eligibleTargets[i];
+          try {
+            await pushSingleStagedEntryToRedmine(entry);
+            pushedCount++;
+            // Remove immediately after Redmine confirms creation so a mid-batch reload cannot duplicate it
+            persistUpdate(prev => prev.filter(item => item.localId !== entry.localId));
+          } catch (err: unknown) {
+            const message = err instanceof Error ? err.message : 'Failed to send entry to Redmine';
+            errors.push({ localId: entry.localId, message });
+            persistUpdate(prev =>
+              prev.map(item =>
+                item.localId === entry.localId ? { ...item, lastError: message } : item
+              )
+            );
+          } finally {
+            inFlightIdsRef.current.delete(entry.localId);
+          }
+          setPushProgress({ current: i + 1, total: eligibleTargets.length });
         }
-        setPushProgress({ current: i + 1, total: targets.length });
+
+        if (pushedCount > 0) {
+          refreshRecentProjects().catch(() => {});
+        }
+      } finally {
+        eligibleTargets.forEach(entry => inFlightIdsRef.current.delete(entry.localId));
+        if (inFlightIdsRef.current.size === 0) {
+          setIsPushing(false);
+          setPushProgress(null);
+        }
       }
-
-      persistUpdate(prev =>
-        prev
-          .filter(item => !succeededIds.has(item.localId))
-          .map(item =>
-            errorMap.has(item.localId) ? { ...item, lastError: errorMap.get(item.localId) } : item
-          )
-      );
-
-      if (succeededIds.size > 0) {
-        refreshRecentProjects().catch(() => {});
-      }
-
-      setIsPushing(false);
-      setPushProgress(null);
 
       return {
-        pushedCount: succeededIds.size,
+        pushedCount,
         failedCount: errors.length,
         errors,
       };

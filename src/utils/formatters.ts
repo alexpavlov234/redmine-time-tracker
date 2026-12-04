@@ -18,7 +18,100 @@ export function formatTime(totalSeconds: number): string {
 /// <returns>Sanitized task ID string, or an empty string if null/empty.</returns>
 export function cleanTaskId(taskId: string | number | undefined | null): string {
   if (taskId === undefined || taskId === null) return '';
-  return taskId.toString().replace(/^#/, '').trim();
+  return taskId.toString().trim().replace(/^#+/, '').trim();
+}
+
+const ALLOWED_HTML_TAGS = new Set([
+  'p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'strike', 'del',
+  'ul', 'ol', 'li', 'blockquote', 'pre', 'code',
+  'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'a', 'img', 'span', 'div',
+]);
+
+const ALLOWED_HTML_ATTRS: Record<string, Set<string>> = {
+  a: new Set(['href', 'title', 'target', 'rel']),
+  img: new Set(['src', 'alt', 'title', 'width', 'height']),
+};
+
+/// <summary>
+/// Sanitizes HTML strings using an allowlist of safe tags and attributes to prevent XSS.
+/// </summary>
+export function sanitizeHtml(html: string): string {
+  if (!html) return '';
+  if (typeof DOMParser === 'undefined') return html;
+
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+
+  const cleanNode = (node: Node): void => {
+    const children = Array.from(node.childNodes);
+    for (const child of children) {
+      if (child.nodeType === Node.ELEMENT_NODE) {
+        const el = child as Element;
+        const tag = el.tagName.toLowerCase();
+
+        if (tag === 'script' || tag === 'style' || tag === 'iframe' || tag === 'object' || tag === 'embed' || tag === 'svg' || tag === 'math') {
+          el.remove();
+          continue;
+        }
+
+        if (!ALLOWED_HTML_TAGS.has(tag)) {
+          cleanNode(el);
+          while (el.firstChild) {
+            node.insertBefore(el.firstChild, el);
+          }
+          el.remove();
+          continue;
+        }
+
+        const allowedAttrs = ALLOWED_HTML_ATTRS[tag];
+        for (const attr of Array.from(el.attributes)) {
+          const attrName = attr.name.toLowerCase();
+          if (!allowedAttrs || !allowedAttrs.has(attrName)) {
+            el.removeAttribute(attr.name);
+            continue;
+          }
+          const val = attr.value.trim();
+          if (attrName === 'href') {
+            if (!/^(https?:|mailto:|\/|#)/i.test(val)) {
+              el.removeAttribute(attr.name);
+            }
+          } else if (attrName === 'src') {
+            if (!/^(https?:|data:image\/(png|jpeg|jpg|gif|webp);base64,)/i.test(val)) {
+              el.removeAttribute(attr.name);
+            }
+          }
+        }
+
+        if (tag === 'a' && el.getAttribute('target') === '_blank') {
+          el.setAttribute('rel', 'noopener noreferrer');
+        }
+
+        cleanNode(el);
+      } else if (child.nodeType === Node.COMMENT_NODE) {
+        child.remove();
+      }
+    }
+  };
+
+  cleanNode(doc.body);
+  return doc.body.innerHTML;
+}
+
+/// <summary>
+/// Converts rich-text HTML (e.g. from TipTap) into clean plain text while preserving paragraph breaks.
+/// </summary>
+export function htmlToPlainText(input: string | undefined | null): string {
+  if (!input) return '';
+  if (!/<\/?[a-z][\s\S]*>/i.test(input)) return input.trim();
+  if (typeof DOMParser === 'undefined') {
+    return input.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+  const normalized = input
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|li|h[1-6]|blockquote)>/gi, '\n');
+  const doc = new DOMParser().parseFromString(normalized, 'text/html');
+  return (doc.body.textContent || '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
 /// <summary>

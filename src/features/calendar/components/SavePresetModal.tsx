@@ -23,13 +23,15 @@ export const SavePresetModal: React.FC<SavePresetModalProps> = ({
     onClose();
   };
 
+  const handleClose = () => {
+    setName('');
+    onClose();
+  };
+
   return (
     <Modal
       opened={isOpen}
-      onClose={() => {
-        setName('');
-        onClose();
-      }}
+      onClose={handleClose}
       title={<Text fw={600}>{t('savePresetBtn')}</Text>}
       size="sm"
       centered
@@ -48,7 +50,7 @@ export const SavePresetModal: React.FC<SavePresetModalProps> = ({
         />
 
         <Group justify="flex-end" mt="xs">
-          <Button variant="default" onClick={onClose}>
+          <Button variant="default" onClick={handleClose}>
             {t('cancelBtn')}
           </Button>
           <Button onClick={handleConfirm} disabled={!name.trim()}>

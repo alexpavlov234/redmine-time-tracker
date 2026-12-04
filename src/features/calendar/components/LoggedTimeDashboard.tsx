@@ -24,7 +24,7 @@ const PROJECT_PALETTE = [
   'indigo',
   'lime',
   'pink',
-  'emerald',
+  'green',
   'yellow',
   'red',
 ];

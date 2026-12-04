@@ -23,6 +23,7 @@ import {
   IconLink,
 } from '@tabler/icons-react';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { sanitizeHtml } from '../../utils/formatters';
 
 /// <summary>
 /// Compresses and converts an image File into a compact base64 data URL.
@@ -177,7 +178,7 @@ export const RichTextNoteViewer: React.FC<RichTextNoteViewerProps> = ({ content,
           <Box
             className="note-rich-content"
             onClick={handleContentClick}
-            dangerouslySetInnerHTML={{ __html: content }}
+            dangerouslySetInnerHTML={{ __html: sanitizeHtml(content) }}
           />
         ) : (
           <Text size="sm" style={{ whiteSpace: 'pre-wrap', lineHeight: 1.55 }}>
@@ -306,6 +307,7 @@ export const RichTextNoteEditor: React.FC<RichTextNoteEditorProps> = ({
             if (file) {
               compressAndConvertImage(file)
                 .then((dataUrl) => {
+                  if (view.isDestroyed) return;
                   const node = view.state.schema.nodes.image.create({ src: dataUrl });
                   const tr = view.state.tr.replaceSelectionWith(node);
                   view.dispatch(tr);
@@ -326,10 +328,12 @@ export const RichTextNoteEditor: React.FC<RichTextNoteEditorProps> = ({
             files.forEach((file) => {
               compressAndConvertImage(file)
                 .then((dataUrl) => {
+                  if (view.isDestroyed) return;
                   const node = view.state.schema.nodes.image.create({ src: dataUrl });
                   const tr = view.state.tr;
                   if (coordinates) {
-                    tr.insert(coordinates.pos, node);
+                    const safePos = Math.min(coordinates.pos, view.state.doc.content.size);
+                    tr.insert(safePos, node);
                   } else {
                     tr.replaceSelectionWith(node);
                   }
@@ -356,11 +360,11 @@ export const RichTextNoteEditor: React.FC<RichTextNoteEditorProps> = ({
 
   // Keep editor content in sync when value changes from outside (e.g. task selection)
   useEffect(() => {
-    if (editor && !editor.isFocused) {
+    if (editor && !editor.isDestroyed && !editor.isFocused) {
       const currentHtml = editor.getHTML();
       const targetVal = value || '';
       if (currentHtml !== targetVal && (currentHtml !== '<p></p>' || targetVal !== '')) {
-        editor.commands.setContent(targetVal);
+        editor.commands.setContent(targetVal, { emitUpdate: false });
       }
     }
   }, [editor, value]);
@@ -370,11 +374,12 @@ export const RichTextNoteEditor: React.FC<RichTextNoteEditorProps> = ({
   /// </summary>
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
-    if (files.length === 0 || !editor) return;
+    if (files.length === 0 || !editor || editor.isDestroyed) return;
 
     for (const file of files) {
       try {
         const dataUrl = await compressAndConvertImage(file);
+        if (editor.isDestroyed) break;
         editor.chain().focus().setImage({ src: dataUrl }).run();
       } catch (err) {
         console.error('Failed to process image file:', err);

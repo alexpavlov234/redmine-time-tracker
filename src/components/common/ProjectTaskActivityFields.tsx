@@ -181,6 +181,7 @@ export const ProjectTaskActivityFields: React.FC<ProjectTaskActivityFieldsProps>
         }
       } catch (error) {
         if (seq === quickLoadSeqRef.current) {
+          lastSearchedIdRef.current = '';
           console.warn(`Could not load issue #${cleanId}:`, error);
         }
       } finally {

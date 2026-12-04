@@ -28,7 +28,7 @@ import { useConfirm } from '../../contexts/ConfirmContext';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useTaskNotes } from '../../hooks/useTaskNotes';
 import { RichTextNoteEditor, RichTextNoteViewer } from './RichTextNoteEditor';
-import { formatDisplayDateTime } from '../../utils/formatters';
+import { formatDisplayDateTime, htmlToPlainText } from '../../utils/formatters';
 import type { NoteItem } from '../../types';
 
 /// <summary>
@@ -62,7 +62,7 @@ export const TaskNoteModal: React.FC<TaskNoteModalProps> = ({
   const { language, t } = useLanguage();
   const { getNotes, saveNoteItem, deleteNoteItem, allLabels } = useTaskNotes();
 
-  const cleanTaskId = taskId ? String(taskId).replace(/^#/, '').trim() : '';
+  const cleanTaskId = taskId ? String(taskId).trim().replace(/^#+/, '').trim() : '';
   const notes = getNotes(cleanTaskId);
 
   // Form / Editor state
@@ -105,6 +105,11 @@ export const TaskNoteModal: React.FC<TaskNoteModalProps> = ({
     setLabels([]);
   };
 
+  const handleModalClose = () => {
+    handleCancelEditor();
+    onClose();
+  };
+
   /// <summary>
   /// Saves the active note item and closes the inline editor.
   /// </summary>
@@ -120,8 +125,9 @@ export const TaskNoteModal: React.FC<TaskNoteModalProps> = ({
       labels,
     });
 
+    const plainText = htmlToPlainText(content);
     handleCancelEditor();
-    onSaved?.(content.trim());
+    onSaved?.(plainText);
   };
 
   /// <summary>
@@ -148,7 +154,7 @@ export const TaskNoteModal: React.FC<TaskNoteModalProps> = ({
   return (
     <Modal
       opened={isOpen}
-      onClose={onClose}
+      onClose={handleModalClose}
       title={
         <Text fw={600} size="md">
           #{cleanTaskId} {t('taskNotesModalSuffix')} ({notes.length})
@@ -169,8 +175,9 @@ export const TaskNoteModal: React.FC<TaskNoteModalProps> = ({
           </Text>
           {redmineUrl && (
             <Anchor
-              href={`${redmineUrl}/issues/${cleanTaskId}`}
+              href={`${redmineUrl.replace(/\/+$/, '')}/issues/${cleanTaskId}`}
               target="_blank"
+              rel="noopener noreferrer"
               size="xs"
               style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
             >

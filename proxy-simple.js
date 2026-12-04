@@ -19,15 +19,45 @@ const PERSONAL_TASKS_FILE = path.join(__dirname, 'personal-tasks.json');
 
 const app = express();
 
-// Allow Chrome Private Network Access (HTTPS Redmine -> HTTP localhost:3000)
+function isAllowedOrigin(origin) {
+  if (!origin) return true; // non-browser / same-origin / curl
+  try {
+    const parsed = new URL(origin);
+    if (parsed.protocol === 'chrome-extension:' || parsed.protocol === 'moz-extension:') {
+      return true;
+    }
+    if (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') {
+      return true;
+    }
+    if (serverConfig.redmineUrl) {
+      const configured = new URL(serverConfig.redmineUrl);
+      if (parsed.origin === configured.origin) {
+        return true;
+      }
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+// Allow Chrome Private Network Access only for allowed origins
 app.use((req, res, next) => {
-  res.setHeader('Access-Control-Allow-Private-Network', 'true');
+  if (isAllowedOrigin(req.headers.origin)) {
+    res.setHeader('Access-Control-Allow-Private-Network', 'true');
+  }
   next();
 });
 
-// Enable CORS for all routes (allows localhost frontend, extension, and Redmine page origin)
+// Enable CORS for localhost frontend, browser extension, and configured Redmine origin
 app.use(cors({
-  origin: true,
+  origin: (origin, callback) => {
+    if (isAllowedOrigin(origin)) {
+      callback(null, true);
+    } else {
+      callback(new Error('Origin not allowed by proxy CORS policy'));
+    }
+  },
   credentials: true
 }));
 
@@ -324,12 +354,25 @@ app.use('/api', async (req, res) => {
       });
     }
 
-    // Ensure the URL doesn't end with a slash
+    // Ensure the URL is valid http(s) and doesn't end with a slash
+    let parsedBaseUrl;
+    try {
+      parsedBaseUrl = new URL(redmineBaseUrl);
+      if (parsedBaseUrl.protocol !== 'http:' && parsedBaseUrl.protocol !== 'https:') {
+        throw new Error('Invalid protocol');
+      }
+    } catch {
+      return res.status(400).json({
+        error: 'Invalid Redmine URL',
+        details: 'Redmine URL must be a valid http:// or https:// URL.',
+        timestamp: new Date().toISOString()
+      });
+    }
     redmineBaseUrl = redmineBaseUrl.replace(/\/$/, '');
 
     // Build the target URL
     const targetPath = req.url.replace(/^\/api/, '');
-    const targetUrl = `${redmineBaseUrl}${targetPath}${req.url.includes('?') ? '' : ''}`;
+    const targetUrl = `${redmineBaseUrl}${targetPath}`;
 
     console.log(`🎯 Redmine Base URL: ${redmineBaseUrl}`);
     console.log(`🎯 Target URL: ${targetUrl}`);
@@ -340,20 +383,28 @@ app.use('/api', async (req, res) => {
       'User-Agent': req.headers['user-agent'] || 'Redmine-Time-Tracker-Proxy/1.0'
     };
 
-    // Forward the X-Redmine-API-Key header or use stored server apiKey
-    const activeApiKey = req.headers['x-redmine-api-key'] || serverConfig.apiKey;
+    // Only fall back to stored serverConfig.apiKey when targeting the configured Redmine origin
+    let isConfiguredOrigin = false;
+    if (serverConfig.redmineUrl) {
+      try {
+        isConfiguredOrigin = new URL(serverConfig.redmineUrl).origin === parsedBaseUrl.origin;
+      } catch {
+        isConfiguredOrigin = false;
+      }
+    }
+    const activeApiKey = req.headers['x-redmine-api-key'] || (isConfiguredOrigin ? serverConfig.apiKey : '');
     if (activeApiKey) {
       proxyHeaders['X-Redmine-API-Key'] = activeApiKey;
     }
 
     console.log(`📤 Proxy headers:`, { ...proxyHeaders, 'X-Redmine-API-Key': activeApiKey ? '***' : 'missing' });
 
-    // Make the request to Redmine
+    // Make the request to Redmine (only use httpsAgent for https:// targets)
     const fetchOptions = {
       method: req.method,
       headers: proxyHeaders,
       timeout: 60000,
-      agent: httpsAgent // Use the custom HTTPS agent that ignores SSL errors
+      ...(parsedBaseUrl.protocol === 'https:' ? { agent: httpsAgent } : {})
     };
 
     // Add body for POST/PUT requests

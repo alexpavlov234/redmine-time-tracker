@@ -48,26 +48,19 @@ export const usePresets = () => {
   }, []);
 
   const savePreset = useCallback((preset: TimeLogPreset) => {
-    setPresets(prev => {
-      const existingIndex = prev.findIndex(p => p.id === preset.id);
-      let next: TimeLogPreset[];
-      if (existingIndex >= 0) {
-        next = [...prev];
-        next[existingIndex] = preset;
-      } else {
-        next = [...prev, preset];
-      }
-      persistToStorage(next);
-      return next;
-    });
+    const current = loadFromStorage();
+    const existingIndex = current.findIndex(p => p.id === preset.id);
+    const next = existingIndex >= 0
+      ? current.map((p, idx) => (idx === existingIndex ? preset : p))
+      : [...current, preset];
+    persistToStorage(next);
+    setPresets(next);
   }, []);
 
   const deletePreset = useCallback((id: string) => {
-    setPresets(prev => {
-      const next = prev.filter(p => p.id !== id);
-      persistToStorage(next);
-      return next;
-    });
+    const next = loadFromStorage().filter(p => p.id !== id);
+    persistToStorage(next);
+    setPresets(next);
   }, []);
 
   return { presets, savePreset, deletePreset };

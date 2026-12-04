@@ -47,8 +47,9 @@ export const CustomFieldsSection: React.FC<CustomFieldsSectionProps> = ({
           const isLikelyBool =
             format === 'bool' ||
             format === 'boolean' ||
-            field.name.toLowerCase().includes('billable') ||
-            field.name.toLowerCase().includes('billing');
+            (!format &&
+              (field.name.toLowerCase().includes('billable') ||
+                field.name.toLowerCase().includes('billing')));
 
           if (isLikelyBool) {
             return (

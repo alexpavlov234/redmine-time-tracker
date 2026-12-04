@@ -154,9 +154,14 @@ export function useProjectManagerData() {
           setBudgetMetadata(meta);
 
           const savedRate = localStorage.getItem(`pm_rate_${activeProjectId}`);
-          if (savedRate) {
+          if (savedRate !== null) {
             setHourlyRate(parseFloat(savedRate) || 0);
+          } else {
+            setHourlyRate(parseFloat(localStorage.getItem('pm_global_hourly_rate') || '0') || 0);
           }
+        })
+        .catch(err => {
+          console.error('Failed to load project details:', err);
         })
         .finally(() => {
           if (isMounted) setIsLoadingDetails(false);
@@ -166,6 +171,9 @@ export function useProjectManagerData() {
         .then(entries => {
           if (!isMounted) return;
           setAllTimeEntries(entries);
+        })
+        .catch(err => {
+          console.error('Failed to load project time entries:', err);
         })
         .finally(() => {
           if (isMounted) setIsLoadingEntries(false);

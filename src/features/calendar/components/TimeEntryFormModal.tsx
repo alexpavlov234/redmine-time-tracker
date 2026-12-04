@@ -195,6 +195,16 @@ export const TimeEntryFormModal: React.FC<TimeEntryFormModalProps> = ({
   };
 
   const initializedTargetRef = useRef<string | null>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) {
+        clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
+    };
+  }, []);
 
   /// <summary>
   /// Manages form initialization and complete state cleanup across modal open/close lifecycles.
@@ -203,6 +213,10 @@ export const TimeEntryFormModal: React.FC<TimeEntryFormModalProps> = ({
   /// </summary>
   useEffect(() => {
     if (!isOpen) {
+      if (closeTimerRef.current) {
+        clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
       if (initializedTargetRef.current !== null) {
         initializedTargetRef.current = null;
         form.reset();
@@ -454,13 +468,15 @@ export const TimeEntryFormModal: React.FC<TimeEntryFormModalProps> = ({
       setFormResult({ success: true, message: t('committedSuccessMsg') });
     }
 
-    setTimeout(() => {
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = setTimeout(() => {
       onSuccess();
       onClose();
     }, 500);
   };
 
   const handleSubmit = async (values: typeof form.values) => {
+    if (isSubmitting || formResult?.success) return;
     setIsSubmitting(true);
     setFormResult(null);
     try {
@@ -486,7 +502,7 @@ export const TimeEntryFormModal: React.FC<TimeEntryFormModalProps> = ({
       } else {
         await createTimeEntry(data);
         if (isEditingStaged && editStagedEntry) {
-          if (editStagedEntry.statusId && validTaskId) {
+          if (editStagedEntry.statusId && validTaskId && validTaskId === editStagedEntry.issueId) {
             try {
               await redmineApiRequest(`/issues/${validTaskId}.json`, 'PUT', {
                 issue: { status_id: editStagedEntry.statusId },
@@ -506,13 +522,13 @@ export const TimeEntryFormModal: React.FC<TimeEntryFormModalProps> = ({
       // Update recently used projects
       refreshRecentProjects().catch(() => {});
 
-      setTimeout(() => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = setTimeout(() => {
         onSuccess();
         onClose();
       }, 600);
     } catch (err: any) {
       setFormResult({ success: false, message: err.message || t('timeEntrySubmitFailed') });
-    } finally {
       setIsSubmitting(false);
     }
   };
@@ -588,7 +604,7 @@ export const TimeEntryFormModal: React.FC<TimeEntryFormModalProps> = ({
                       form.setFieldValue('taskId', val);
                       if (task?.subject) {
                         setSelectedTaskSubject(task.subject);
-                      } else if (!val) {
+                      } else {
                         setSelectedTaskSubject('');
                       }
                     }}

@@ -404,6 +404,7 @@ export async function executeTimeTransfer(params: ExecuteTransferParams): Promis
 
   // Step 3: Process time entries for each selected mapping
   for (const mapping of selectedMappings) {
+    if (mapping.status === 'error') continue;
     const defaultTargetId = mapping.targetTaskId;
 
     const entriesToProcess = mapping.selectedEntryIds !== undefined
@@ -481,14 +482,18 @@ export async function executeTimeTransfer(params: ExecuteTransferParams): Promis
               );
             }
 
+            let deleteSucceeded = true;
             try {
               await deleteTimeEntry(entry.id);
             } catch (delErr) {
+              deleteSucceeded = false;
+              mappingSuccess = false;
               console.warn(`Could not delete original entry #${entry.id}:`, delErr);
               result.errors.push(
                 `Запис #${entry.id}${authorName} бе създаден успешно в задача #${targetTaskIdNum}, но изтриването на оригиналния запис бе отказано от Redmine: ${(delErr as Error).message} (необходими са права за изтриване на чужди отчети в изходния проект).`
               );
             }
+            if (!deleteSucceeded) continue;
           }
 
           result.entriesMoved++;
@@ -523,21 +528,26 @@ export async function executeTimeTransfer(params: ExecuteTransferParams): Promis
           }
 
           // Step B: Update original entry with remaining hours only after target creation succeeded
+          let updateSucceeded = true;
           try {
             await updateTimeEntry(entry.id, {
               hours: remainingHours,
               comments: remainingComments,
             });
           } catch (updErr) {
+            updateSucceeded = false;
+            mappingSuccess = false;
             console.error(`Failed to decrement original entry #${entry.id}:`, updErr);
             result.errors.push(
               `Внимание: Запис #${entry.id} бе създаден в #${targetTaskIdNum} (${transferredHours} ч.), но намаляването на часовете в оригиналния запис${authorName} не бе позволено от Redmine: ${(updErr as Error).message} (необходими са права за редактиране на чужди отчети в изходния проект).`
             );
           }
 
-          result.entriesSplit++;
-          result.totalTransferredHours = roundHours(result.totalTransferredHours + transferredHours);
-          result.totalRemainingHours = roundHours(result.totalRemainingHours + remainingHours);
+          if (updateSucceeded) {
+            result.entriesSplit++;
+            result.totalTransferredHours = roundHours(result.totalTransferredHours + transferredHours);
+            result.totalRemainingHours = roundHours(result.totalRemainingHours + remainingHours);
+          }
         }
       } catch (entryErr: unknown) {
         console.error(`Error transferring entry #${entry.id}:`, entryErr);

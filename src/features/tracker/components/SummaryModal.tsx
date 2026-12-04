@@ -7,7 +7,7 @@ import { useStagedEntries } from '../../../contexts/StagedEntriesContext';
 import { useLanguage } from '../../../contexts/LanguageContext';
 import { useConfirm } from '../../../contexts/ConfirmContext';
 import { redmineApiRequest, getIssue } from '../../../services/redmine';
-import { formatTime, cleanTaskId, formatCustomFieldsPayload } from '../../../utils/formatters';
+import { formatTime, cleanTaskId, formatCustomFieldsPayload, htmlToPlainText } from '../../../utils/formatters';
 import { IconSend, IconCheck, IconGitCommit, IconTrash } from '@tabler/icons-react';
 import { useCustomFields } from '../../../hooks/useCustomFields';
 import { useActivitiesForProject } from '../../../hooks/useActivitiesForProject';
@@ -148,7 +148,7 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({ isOpen, onClose }) =
           .join(' ');
         setComments(detailsText);
       } else {
-        setComments(activeTodo?.note || '');
+        setComments(htmlToPlainText(activeTodo?.note));
       }
       setSubmitResult(null);
       setChangeStatus(false);
@@ -462,7 +462,7 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({ isOpen, onClose }) =
                     setSelectedTaskId(val);
                     if (task?.subject) {
                       setSelectedTaskSubject(task.subject);
-                    } else if (!val) {
+                    } else {
                       setSelectedTaskSubject('');
                     }
                   }}

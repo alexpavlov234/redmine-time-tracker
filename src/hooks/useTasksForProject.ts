@@ -6,6 +6,13 @@ import { redmineApiRequest, cacheIssues } from '../services/redmine';
 const projectTasksCache = new Map<string, RedmineIssue[]>();
 
 /// <summary>
+/// Clears cached open tasks per project (e.g. when switching Redmine servers or accounts).
+/// </summary>
+export function clearProjectTasksCache(): void {
+  projectTasksCache.clear();
+}
+
+/// <summary>
 /// DIP-compliant hook: decouples UI components from direct API calls for task fetching,
 /// caching project tasks in memory and populating the global issue cache.
 /// </summary>

@@ -8,6 +8,7 @@ import type { RedmineIssue } from '../../../types';
 import { IconCirclePlus, IconChevronDown, IconChevronUp } from '@tabler/icons-react';
 import { ProjectTaskActivityFields } from '../../../components/common/ProjectTaskActivityFields';
 import { getTaskNote, setTaskNote } from '../../../services/taskNotes';
+import { htmlToPlainText } from '../../../utils/formatters';
 
 /// <summary>
 /// Collapsible card form for manually adding a Redmine task to the work queue.
@@ -36,11 +37,11 @@ export const AddTaskForm: React.FC = () => {
     form.setFieldValue('taskId', taskId);
     if (task) {
       setSelectedTask(task);
-    } else if (!taskId) {
+    } else {
       setSelectedTask(null);
     }
     if (taskId && !form.values.note) {
-      const existing = getTaskNote(taskId);
+      const existing = htmlToPlainText(getTaskNote(taskId));
       if (existing) {
         form.setFieldValue('note', existing);
       }

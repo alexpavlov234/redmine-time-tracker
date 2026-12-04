@@ -191,16 +191,15 @@ export async function savePersonalTasks(tasks: PersonalTask[]): Promise<void> {
 /// </summary>
 /// <returns>Array of personal tasks.</returns>
 export async function syncPersonalTasks(): Promise<PersonalTask[]> {
-  const local = getLocalPersonalTasks();
-
   try {
     const resp = await fetch(PROXY_TASKS_ENDPOINT, { priority: 'low' } as RequestInit);
     if (resp.ok) {
       const rawServerTasks = await resp.json();
+      const latestLocal = getLocalPersonalTasks();
       if (Array.isArray(rawServerTasks) && rawServerTasks.length > 0) {
         const { tasks: serverTasks, migrated: serverMigrated } = migratePersonalTasks(rawServerTasks);
 
-        if (local.length === 0) {
+        if (latestLocal.length === 0) {
           cachedPersonalTasks = serverTasks;
           localStorage.setItem(STORAGE_KEY, JSON.stringify(serverTasks));
           window.dispatchEvent(new CustomEvent(PERSONAL_TASKS_EVENT));
@@ -209,15 +208,16 @@ export async function syncPersonalTasks(): Promise<PersonalTask[]> {
           }
           return serverTasks;
         } else if (serverMigrated) {
-          await savePersonalTasks(local);
+          await savePersonalTasks(latestLocal);
         }
       }
+      return latestLocal;
     }
   } catch {
     // Proxy server offline
   }
 
-  return local;
+  return getLocalPersonalTasks();
 }
 
 /// <summary>

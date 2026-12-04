@@ -161,7 +161,7 @@ export const useQueueTimer = (): QueueTimerState & QueueTimerActions => {
     if (updatedActivities.length > 0) {
       const lastIdx = updatedActivities.length - 1;
       const lastActivity = updatedActivities[lastIdx];
-      if (!lastActivity.durationSeconds) {
+      if (lastActivity.durationSeconds === undefined) {
         const previousDuration = updatedActivities
           .slice(0, -1)
           .reduce((sum, act) => sum + (act.durationSeconds || 0), 0);
@@ -196,7 +196,7 @@ export const useQueueTimer = (): QueueTimerState & QueueTimerActions => {
     if (updatedActivities.length > 0) {
       const lastIdx = updatedActivities.length - 1;
       const lastActivity = updatedActivities[lastIdx];
-      if (!lastActivity.durationSeconds) {
+      if (lastActivity.durationSeconds === undefined) {
         const previousDuration = updatedActivities
           .slice(0, -1)
           .reduce((sum, act) => sum + (act.durationSeconds || 0), 0);

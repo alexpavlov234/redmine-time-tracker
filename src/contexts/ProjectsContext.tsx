@@ -51,6 +51,7 @@ export const ProjectsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const inFlightProjectsRef = useRef<Promise<void> | null>(null);
   const hasLoadedStatusesRef = useRef(false);
   const inFlightStatusesRef = useRef<Promise<void> | null>(null);
+  const requestEpochRef = useRef(0);
 
   /// <summary>
   /// Fetches recently used project IDs from the user's latest time entries.
@@ -96,6 +97,7 @@ export const ProjectsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return inFlightProjectsRef.current;
     }
 
+    const epoch = requestEpochRef.current;
     const promise = (async () => {
       setIsLoadingProjects(true);
       try {
@@ -106,6 +108,7 @@ export const ProjectsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
         while (collected.length < totalCount) {
           const page = await redmineApiRequest(`/projects.json?limit=${limit}&offset=${offset}`);
+          if (epoch !== requestEpochRef.current) return;
           const pageProjects = Array.isArray(page.projects) ? page.projects : [];
           totalCount = typeof page.total_count === 'number' ? page.total_count : pageProjects.length;
           collected.push(...pageProjects);
@@ -113,16 +116,21 @@ export const ProjectsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           offset += pageProjects.length;
         }
 
+        if (epoch !== requestEpochRef.current) return;
         setAllProjects(collected);
         hasLoadedProjectsRef.current = true;
         setHasLoadedProjects(true);
 
         await fetchRecentProjects();
       } catch (err) {
-        console.error('Failed to fetch projects:', err);
+        if (epoch === requestEpochRef.current) {
+          console.error('Failed to fetch projects:', err);
+        }
       } finally {
-        setIsLoadingProjects(false);
-        inFlightProjectsRef.current = null;
+        if (epoch === requestEpochRef.current) {
+          setIsLoadingProjects(false);
+          inFlightProjectsRef.current = null;
+        }
       }
     })();
 
@@ -154,17 +162,23 @@ export const ProjectsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (inFlightStatusesRef.current) {
       return inFlightStatusesRef.current;
     }
+    const epoch = requestEpochRef.current;
     const promise = (async () => {
       try {
         const statusesResp = await redmineApiRequest('/issue_statuses.json');
+        if (epoch !== requestEpochRef.current) return;
         if (Array.isArray(statusesResp.issue_statuses)) {
           setIssueStatuses(statusesResp.issue_statuses);
           hasLoadedStatusesRef.current = true;
         }
       } catch (e) {
-        console.error('Failed to fetch issue statuses:', e);
+        if (epoch === requestEpochRef.current) {
+          console.error('Failed to fetch issue statuses:', e);
+        }
       } finally {
-        inFlightStatusesRef.current = null;
+        if (epoch === requestEpochRef.current) {
+          inFlightStatusesRef.current = null;
+        }
       }
     })();
     inFlightStatusesRef.current = promise;
@@ -211,10 +225,12 @@ export const ProjectsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   // Reset cached state when settings change; actual fetching happens lazily on user interaction
   useEffect(() => {
+    requestEpochRef.current += 1;
     setAllProjects([]);
     setIssueStatuses([]);
     setRecentProjectIds([]);
     setHasLoadedProjects(false);
+    setIsLoadingProjects(false);
     hasLoadedProjectsRef.current = false;
     hasLoadedStatusesRef.current = false;
     inFlightProjectsRef.current = null;

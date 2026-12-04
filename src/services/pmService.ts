@@ -18,6 +18,33 @@ const projectDetailsCache = new Map<string, RedmineProjectFull>();
 const projectEntriesCache = new Map<string, TimeEntry[]>();
 
 /// <summary>
+/// Clears all in-memory PM dashboard caches (e.g. when switching Redmine URL or API key).
+/// </summary>
+export function clearPmCaches(): void {
+  cachedMemberships = null;
+  projectDetailsCache.clear();
+  projectEntriesCache.clear();
+}
+
+/// <summary>
+/// Checks whether a Redmine time entry is billable using the detected billable field ID or field name.
+/// </summary>
+export function isEntryBillable(entry: TimeEntry): boolean {
+  if (!entry.custom_fields || entry.custom_fields.length === 0) {
+    return true;
+  }
+  const storedId = typeof localStorage !== 'undefined' ? Number(localStorage.getItem('billableFieldId')) : NaN;
+  const billableField = entry.custom_fields.find(
+    cf =>
+      cf.name?.toLowerCase().includes('billable') ||
+      cf.name?.toLowerCase().includes('billing') ||
+      (!isNaN(storedId) && storedId > 0 && cf.id === storedId)
+  );
+  if (!billableField) return true;
+  return billableField.value === '1' || billableField.value === 'true';
+}
+
+/// <summary>
 /// Fetches current user information along with their project memberships and roles, with in-memory caching.
 /// </summary>
 /// <param name="forceRefresh">Whether to bypass the in-memory cache.</param>
@@ -196,6 +223,7 @@ export async function getAllProjectTimeEntries(
   if (fromDate) queryParams += `&from=${fromDate}`;
   if (toDate) queryParams += `&to=${toDate}`;
 
+  let fetchFailed = false;
   try {
     while (allEntries.length < totalCount) {
       const url = `/time_entries.json?${queryParams}&offset=${offset}`;
@@ -212,6 +240,7 @@ export async function getAllProjectTimeEntries(
       offset += entries.length;
     }
   } catch (error) {
+    fetchFailed = true;
     console.error(`Failed to fetch time entries for project ${projectId}:`, error);
   }
 
@@ -255,7 +284,9 @@ export async function getAllProjectTimeEntries(
     }
   }
 
-  projectEntriesCache.set(cacheKey, allEntries);
+  if (!fetchFailed) {
+    projectEntriesCache.set(cacheKey, allEntries);
+  }
   return allEntries;
 }
 
@@ -289,16 +320,15 @@ export function calculateBudgetStats(timeEntries: TimeEntry[], targetHours: numb
     totalSpentHours += hours;
 
     // Check billable status
-    const isBillable = entry.custom_fields?.some(
-      cf => (cf.name?.toLowerCase().includes('billable') || cf.id === 4) && (cf.value === '1' || cf.value === 'true')
-    );
-    if (isBillable || !entry.custom_fields || entry.custom_fields.length === 0) {
-      // Treat as billable if marked or default
+    if (isEntryBillable(entry)) {
       totalBillableHours += hours;
     }
 
     if (entry.spent_on) {
-      const entryDate = new Date(entry.spent_on);
+      const parts = entry.spent_on.split('-').map(Number);
+      const entryDate = parts.length === 3 && !parts.some(isNaN)
+        ? new Date(parts[0], parts[1] - 1, parts[2])
+        : new Date(entry.spent_on);
       const eYear = entryDate.getFullYear();
       const eMonth = entryDate.getMonth();
 
@@ -308,7 +338,12 @@ export function calculateBudgetStats(timeEntries: TimeEntry[], targetHours: numb
         spentLastMonth += hours;
       }
 
-      if (entryDate >= twentyEightDaysAgo) {
+      const fourWeeksStart = new Date(
+        twentyEightDaysAgo.getFullYear(),
+        twentyEightDaysAgo.getMonth(),
+        twentyEightDaysAgo.getDate()
+      );
+      if (entryDate >= fourWeeksStart) {
         spentLast4Weeks += hours;
       }
     }
@@ -842,44 +877,44 @@ export function exportToCsv(entries: TimeEntry[], config: ClientExportConfig, pr
   let totalHours = 0;
   let totalCost = 0;
 
+  const escapeCsvCell = (raw: string): string => {
+    let cleaned = raw.replace(/[\r\n]+/g, ' ');
+    if (/^[=+\-@\t\r]/.test(cleaned)) {
+      cleaned = `'${cleaned}`;
+    }
+    return `"${cleaned.replace(/"/g, '""')}"`;
+  };
+
   for (const entry of entries) {
     const hours = Number(entry.hours) || 0;
     totalHours += hours;
 
-    const isBillable = entry.custom_fields?.some(
-      cf => (cf.name?.toLowerCase().includes('billable') || cf.id === 4) && (cf.value === '1' || cf.value === 'true')
-    );
-    const billableStr = isBillable ? t.yes : t.no;
+    const billableStr = isEntryBillable(entry) ? t.yes : t.no;
 
     const cost = Math.round(hours * config.hourlyRate * 100) / 100;
     totalCost += cost;
 
-    // Sanitize string cells to avoid breaking CSV columns
-    const cleanComment = (entry.comments || '').replace(/[\r\n]+/g, ' ').replace(/"/g, '""');
-    const taskSubject = (entry.issue?.subject || (entry.issue?.id ? `#${entry.issue.id}` : t.allProject))
-      .replace(/[\r\n]+/g, ' ')
-      .replace(/"/g, '""');
+    const cleanComment = entry.comments || '';
+    const taskSubject = entry.issue?.subject || (entry.issue?.id ? `#${entry.issue.id}` : t.allProject);
 
     const parentIdStr = entry.issue?.parent?.id ? `#${entry.issue.parent.id}` : '-';
-    const parentSubject = (entry.issue?.parent?.subject || '-')
-      .replace(/[\r\n]+/g, ' ')
-      .replace(/"/g, '""');
+    const parentSubject = entry.issue?.parent?.subject || '-';
 
     const row = [
       entry.spent_on || '',
-      `"${projectName.replace(/"/g, '""')}"`,
-      `"${config.clientName.replace(/"/g, '""')}"`,
-      ...(showParent ? [parentIdStr, `"${parentSubject}"`] : []),
+      escapeCsvCell(projectName),
+      escapeCsvCell(config.clientName),
+      ...(showParent ? [parentIdStr, escapeCsvCell(parentSubject)] : []),
       ...(config.showTaskIds ? [entry.issue?.id ? `#${entry.issue.id}` : '-'] : []),
-      `"${taskSubject}"`,
-      ...(config.showActivities ? [`"${(entry.activity?.name || '').replace(/"/g, '""')}"`] : []),
-      ...(config.showTeamMembers ? [`"${(entry.user?.name || '').replace(/"/g, '""')}"`] : []),
+      escapeCsvCell(taskSubject),
+      ...(config.showActivities ? [escapeCsvCell(entry.activity?.name || '')] : []),
+      ...(config.showTeamMembers ? [escapeCsvCell(entry.user?.name || '')] : []),
       hours.toFixed(2).replace('.', ','),
       ...(config.showFinancials
         ? [config.hourlyRate.toFixed(2).replace('.', ','), cost.toFixed(2).replace('.', ',')]
         : []),
       billableStr,
-      ...(config.showDescriptions ? [`"${cleanComment}"`] : []),
+      ...(config.showDescriptions ? [escapeCsvCell(cleanComment)] : []),
     ];
 
     rows.push(row.join(delimiter));

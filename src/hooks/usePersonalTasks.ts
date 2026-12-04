@@ -14,10 +14,17 @@ export function usePersonalTasks() {
   const [tasks, setTasks] = useState<PersonalTask[]>(getLocalPersonalTasks);
 
   useEffect(() => {
-    syncPersonalTasks().then(setTasks);
-    return subscribeToPersonalTasks(() => {
-      setTasks(getLocalPersonalTasks());
+    let isMounted = true;
+    syncPersonalTasks().then((synced) => {
+      if (isMounted) setTasks(synced);
     });
+    const unsubscribe = subscribeToPersonalTasks(() => {
+      if (isMounted) setTasks(getLocalPersonalTasks());
+    });
+    return () => {
+      isMounted = false;
+      unsubscribe();
+    };
   }, []);
 
   /// <summary>
@@ -203,6 +210,15 @@ export function usePersonalTasks() {
   /// <param name="endIndex">Destination index.</param>
   const reorderTasks = useCallback(async (startIndex: number, endIndex: number) => {
     const current = [...getLocalPersonalTasks()];
+    if (
+      startIndex < 0 ||
+      startIndex >= current.length ||
+      endIndex < 0 ||
+      endIndex >= current.length ||
+      startIndex === endIndex
+    ) {
+      return;
+    }
     const [moved] = current.splice(startIndex, 1);
     current.splice(endIndex, 0, moved);
     const updated = current.map((t, idx) => ({ ...t, order: idx }));

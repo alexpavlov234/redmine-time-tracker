@@ -151,6 +151,7 @@ export const BulkLogForm: React.FC<BulkLogFormProps> = ({ selectedDays, onSucces
     const { projectId, taskId, activityId, hours, comments } = form.values;
     const project = allProjects.find(p => p.id.toString() === projectId);
     const taskOpt = additionalTaskOptions.find(t => t.value === taskId);
+    const matchedActivity = projectActivities.find(a => a.id.toString() === activityId);
 
     const billableFieldId = localStorage.getItem('billableFieldId');
 
@@ -160,8 +161,9 @@ export const BulkLogForm: React.FC<BulkLogFormProps> = ({ selectedDays, onSucces
       projectId,
       projectName: project?.name || '',
       taskId,
-      taskSubject: taskOpt ? taskOpt.label.replace(/^#\d+\s*-\s*/, '') : '',
+      taskSubject: selectedTaskSubject || (taskOpt ? taskOpt.label.replace(/^#\d+\s*-\s*/, '') : ''),
       activityId,
+      activityName: matchedActivity?.name || '',
       hours: typeof hours === 'string' ? parseFloat(hours) || 0 : hours,
       comments,
       isBillable: customFieldValues[Number(billableFieldId)] === '1',
@@ -348,7 +350,7 @@ export const BulkLogForm: React.FC<BulkLogFormProps> = ({ selectedDays, onSucces
                 form.setFieldValue('taskId', val);
                 if (task?.subject) {
                   setSelectedTaskSubject(task.subject);
-                } else if (!val) {
+                } else {
                   setSelectedTaskSubject('');
                 }
               }}

@@ -91,7 +91,6 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   });
   const [totalElapsedTime, setTotalElapsedTime] = useState(0);
 
-  const isSyncingFromServerRef = useRef(false);
   const hasInitialSyncCompletedRef = useRef(false);
   const lastServerUpdatedRef = useRef<number>(0);
   const lastLocalMutationAtRef = useRef<number>(0);
@@ -139,7 +138,6 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           const sameIssue = currentActive && String(currentActive.taskId) === String(serverTimer.issueId);
 
           if (!sameIssue || !currentActive?.isRunning) {
-            isSyncingFromServerRef.current = true;
             lastServerUpdatedRef.current = serverLastUpdated;
 
             const existingIndex = currentTodos.findIndex((t) => String(t.taskId) === String(serverTimer.issueId));
@@ -149,7 +147,7 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                 ...targetTodo,
                 isRunning: true,
                 startTime: serverTimer.startTime || Date.now(),
-                elapsedMs: serverTimer.elapsedMs || 0,
+                elapsedMs: Math.max(targetTodo.elapsedMs || 0, serverTimer.elapsedMs || 0),
                 taskSubject: serverTimer.issueSubject || targetTodo.taskSubject,
                 projectName: serverTimer.projectName || targetTodo.projectName,
               };
@@ -206,10 +204,6 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               setActiveTodoIdState(newId);
               localStorage.setItem(ACTIVE_TODO_KEY, String(newId));
             }
-
-            setTimeout(() => {
-              isSyncingFromServerRef.current = false;
-            }, 500);
           }
         }
         // Case 2: Server timer is STOPPED, and either local timer was running for that issue OR server has newer stopped session data
@@ -219,7 +213,6 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           ((currentActive && currentActive.isRunning && String(currentActive.taskId) === String(serverTimer.issueId)) ||
             (serverLastUpdated > lastServerUpdatedRef.current && ((serverTimer.elapsedMs || 0) > 0 || serverTimer.lastNote)))
         ) {
-          isSyncingFromServerRef.current = true;
           lastServerUpdatedRef.current = serverLastUpdated;
 
           const existingIndex = currentTodos.findIndex((t) => String(t.taskId) === String(serverTimer.issueId));
@@ -279,10 +272,6 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             setActiveTodoIdState(newId);
             localStorage.setItem(ACTIVE_TODO_KEY, String(newId));
           }
-
-          setTimeout(() => {
-            isSyncingFromServerRef.current = false;
-          }, 500);
         } else if (
           !serverTimer.isRunning &&
           !serverTimer.issueId &&
@@ -291,7 +280,6 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           currentActive.isRunning &&
           serverLastUpdated > lastServerUpdatedRef.current
         ) {
-          isSyncingFromServerRef.current = true;
           lastServerUpdatedRef.current = serverLastUpdated;
 
           const syncedTodo: Todo = {
@@ -303,15 +291,20 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           lastBroadcastRef.current = buildSyncPayload(syncedTodo);
 
           setTodos((prev) => prev.map((t) => (t.id === currentActive.id ? syncedTodo : t)));
-
-          setTimeout(() => {
-            isSyncingFromServerRef.current = false;
-          }, 500);
         } else if (!hasInitialSyncCompletedRef.current) {
           // Initialize lastBroadcastRef to current local state if server is idle so we only broadcast real changes
           lastServerUpdatedRef.current = serverLastUpdated;
           if (!currentActive?.isRunning) {
             lastBroadcastRef.current = buildSyncPayload(currentActive);
+          } else {
+            // Local timer was already running on page load while server is idle — sync it to proxy now
+            const serialized = buildSyncPayload(currentActive);
+            lastBroadcastRef.current = serialized;
+            fetch(`${PROXY_TIMER_ENDPOINT}/sync`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: serialized,
+            }).catch(() => {});
           }
         }
 
@@ -333,7 +326,7 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // Broadcast local changes to proxy server only after initial sync has completed
   useEffect(() => {
-    if (!hasInitialSyncCompletedRef.current || isSyncingFromServerRef.current) return;
+    if (!hasInitialSyncCompletedRef.current) return;
 
     const currentActive = todos.find((t) => t.id === activeTodoId);
     const serialized = buildSyncPayload(currentActive);
@@ -411,6 +404,15 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const reorderTodos = useCallback((startIndex: number, endIndex: number) => {
     lastLocalMutationAtRef.current = Date.now();
     setTodos((prev) => {
+      if (
+        startIndex < 0 ||
+        startIndex >= prev.length ||
+        endIndex < 0 ||
+        endIndex >= prev.length ||
+        startIndex === endIndex
+      ) {
+        return prev;
+      }
       const result = Array.from(prev);
       const [removed] = result.splice(startIndex, 1);
       result.splice(endIndex, 0, removed);

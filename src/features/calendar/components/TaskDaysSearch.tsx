@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Card,
   Group,
@@ -36,8 +36,9 @@ import { useLanguage } from '../../../contexts/LanguageContext';
 import { useTaskNotes } from '../../../hooks/useTaskNotes';
 import { getAllUserTimeEntries } from '../../../services/redmine';
 import { TaskNoteButton } from '../../../components/common/TaskNoteButton';
+import { RichTextNoteViewer } from '../../../components/common/RichTextNoteEditor';
 import { RedmineIssueLink } from '../../../components/common/RedmineIssueLink';
-import { formatDisplayDate } from '../../../utils/formatters';
+import { formatDisplayDate, htmlToPlainText } from '../../../utils/formatters';
 import type { TimeEntry } from '../../../types';
 
 /// <summary>
@@ -49,7 +50,9 @@ type TaskDatePreset = 'this_year' | 'last_year' | 'last_12_months' | 'last_30_da
 /// Grouped task aggregation data for reporting logged days and entries.
 /// </summary>
 interface TaskAggregation {
-  /// <summary>Unique task identifier (or string representation of project for non-issue entries).</summary>
+  /// <summary>Unique grouping key (issue ID or project-prefixed key for non-issue entries).</summary>
+  groupKey: string;
+  /// <summary>Unique task identifier (empty string for non-issue entries).</summary>
   taskId: string;
   /// <summary>Subject line of the task or fallback description.</summary>
   taskSubject: string;
@@ -153,11 +156,14 @@ export const TaskDaysSearch: React.FC = () => {
     }
   }, [datePreset, customFrom, customTo]);
 
+  const fetchSeqRef = useRef(0);
+
   /// <summary>
   /// Fetches time entries for current user across the selected date range.
   /// </summary>
   const fetchData = useCallback(async () => {
     if (!user) return;
+    const seq = ++fetchSeqRef.current;
     setIsLoading(true);
     setError(null);
     try {
@@ -166,29 +172,39 @@ export const TaskDaysSearch: React.FC = () => {
         from: fromDate || undefined,
         to: toDate || undefined,
       });
-      setAllEntries(entries);
+      if (seq === fetchSeqRef.current) {
+        setAllEntries(entries);
+      }
     } catch (err: any) {
-      console.error('Failed to fetch user time entries:', err);
-      setError(err?.message || 'Could not load time entries.');
+      if (seq === fetchSeqRef.current) {
+        console.error('Failed to fetch user time entries:', err);
+        setError(err?.message || 'Could not load time entries.');
+      }
     } finally {
-      setIsLoading(false);
+      if (seq === fetchSeqRef.current) {
+        setIsLoading(false);
+      }
     }
   }, [user, fromDate, toDate]);
 
   useEffect(() => {
+    if (datePreset === 'custom' && !customFrom && !customTo) return;
     fetchData();
-  }, [fetchData]);
+    return () => {
+      fetchSeqRef.current += 1;
+    };
+  }, [fetchData, datePreset, customFrom, customTo]);
 
   /// <summary>
   /// Toggles expansion of a specific task card to show its individual time entries.
   /// </summary>
-  const toggleTaskExpansion = (taskId: string) => {
+  const toggleTaskExpansion = (groupKey: string) => {
     setExpandedTasks((prev) => {
       const next = new Set(prev);
-      if (next.has(taskId)) {
-        next.delete(taskId);
+      if (next.has(groupKey)) {
+        next.delete(groupKey);
       } else {
-        next.add(taskId);
+        next.add(groupKey);
       }
       return next;
     });
@@ -204,7 +220,7 @@ export const TaskDaysSearch: React.FC = () => {
       projectName: task.projectName,
       taskId: task.taskId,
       taskSubject: task.taskSubject,
-      note: existingNote || '',
+      note: htmlToPlainText(existingNote),
     });
   };
 
@@ -223,6 +239,7 @@ export const TaskDaysSearch: React.FC = () => {
 
       if (!map.has(taskIdKey)) {
         map.set(taskIdKey, {
+          groupKey: taskIdKey,
           taskId: hasIssue ? String(entry.issue!.id) : '',
           taskSubject,
           projectName,
@@ -249,7 +266,7 @@ export const TaskDaysSearch: React.FC = () => {
     map.forEach((group) => {
       group.totalDays = parseFloat((group.totalHours / divisor).toFixed(2));
       // Sort individual entries by date descending
-      group.entries.sort((a, b) => (b.spent_on > a.spent_on ? 1 : -1));
+      group.entries.sort((a, b) => b.spent_on.localeCompare(a.spent_on));
     });
 
     return Array.from(map.values()).sort((a, b) => b.totalHours - a.totalHours);
@@ -528,11 +545,11 @@ export const TaskDaysSearch: React.FC = () => {
       {!isLoading && filteredTasks.length > 0 && (
         <Stack gap="md">
           {filteredTasks.map((task) => {
-            const isExpanded = expandedTasks.has(task.taskId);
+            const isExpanded = expandedTasks.has(task.groupKey);
             const taskNote = getNote(task.taskId);
 
             return (
-              <Card key={task.taskId || task.taskSubject} shadow="xs" padding="md" radius="md" withBorder>
+              <Card key={task.groupKey} shadow="xs" padding="md" radius="md" withBorder>
                 <Stack gap="xs">
                   <Group justify="space-between" align="flex-start" wrap="nowrap">
                     <Stack gap={2} style={{ flex: 1, minWidth: 0 }}>
@@ -593,7 +610,7 @@ export const TaskDaysSearch: React.FC = () => {
                         variant="subtle"
                         color="gray"
                         size="md"
-                        onClick={() => toggleTaskExpansion(task.taskId)}
+                        onClick={() => toggleTaskExpansion(task.groupKey)}
                         aria-label={isExpanded ? 'Collapse' : 'Expand'}
                       >
                         {isExpanded ? <IconChevronDown size={18} /> : <IconChevronRight size={18} />}
@@ -610,9 +627,7 @@ export const TaskDaysSearch: React.FC = () => {
                           <Text size="xs" fw={700} c="blue">
                             Connected Task Note:
                           </Text>
-                          <Text size="xs" style={{ whiteSpace: 'pre-wrap' }}>
-                            {taskNote}
-                          </Text>
+                          <RichTextNoteViewer content={taskNote} maxHeight={160} />
                         </Stack>
                       </Group>
                     </Paper>

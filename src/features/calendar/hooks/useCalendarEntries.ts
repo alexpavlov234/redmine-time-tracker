@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import type { TimeEntry } from '../../../types';
 import { getTimeEntries, getIssues } from '../../../services/redmine';
 import { useUser } from '../../../contexts/UserContext';
@@ -20,10 +20,15 @@ export const useCalendarEntries = (currentMonth: Date) => {
   const [entriesByDate, setEntriesByDate] = useState<Record<string, TimeEntry[]>>({});
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const requestSeqRef = useRef(0);
 
   const fetchEntries = async (forceRefetch = false) => {
+    const seq = ++requestSeqRef.current;
+
     if (!user) {
       setEntriesByDate({});
+      setIsLoading(false);
+      setError(null);
       return;
     }
 
@@ -47,6 +52,7 @@ export const useCalendarEntries = (currentMonth: Date) => {
       const to = formatDate(lastDay);
 
       const timeEntries = await getTimeEntries({ from, to, user_id: user.id });
+      if (seq !== requestSeqRef.current) return;
 
       // Fetch missing issue subjects in chunks of up to 100 without resolving parent hierarchies
       const issueIdsToFetch = new Set<number>();
@@ -72,6 +78,7 @@ export const useCalendarEntries = (currentMonth: Date) => {
         }
         
         const chunks = await Promise.all(chunkPromises);
+        if (seq !== requestSeqRef.current) return;
         const issues = chunks.flat();
         
         issues.forEach((issue: any) => {
@@ -96,16 +103,25 @@ export const useCalendarEntries = (currentMonth: Date) => {
       });
 
       monthCache.set(monthKey, grouped);
-      setEntriesByDate(grouped);
+      if (seq === requestSeqRef.current) {
+        setEntriesByDate(grouped);
+      }
     } catch (err: any) {
-      setError(err.message || 'Failed to fetch calendar entries');
+      if (seq === requestSeqRef.current) {
+        setError(err.message || 'Failed to fetch calendar entries');
+      }
     } finally {
-      setIsLoading(false);
+      if (seq === requestSeqRef.current) {
+        setIsLoading(false);
+      }
     }
   };
 
   useEffect(() => {
     fetchEntries();
+    return () => {
+      requestSeqRef.current += 1;
+    };
   }, [currentMonth, user?.id]);
 
   return { entriesByDate, isLoading, error, refetch: () => fetchEntries(true) };

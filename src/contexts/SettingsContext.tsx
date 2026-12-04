@@ -1,4 +1,21 @@
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
+import { clearRedmineCaches } from '../services/redmine';
+import { clearPmCaches } from '../services/pmService';
+import { clearTaskActivityCache } from '../services/taskActivity';
+import { clearProjectTasksCache } from '../hooks/useTasksForProject';
+
+function clearAllRedmineDataCaches(): void {
+  clearRedmineCaches();
+  clearPmCaches();
+  clearTaskActivityCache();
+  clearProjectTasksCache();
+  try {
+    localStorage.removeItem('redmine_custom_fields_cache');
+    localStorage.removeItem('billableFieldId');
+  } catch {
+    // ignore storage errors
+  }
+}
 
 interface SettingsContextProps {
   apiKey: string;
@@ -10,7 +27,7 @@ interface SettingsContextProps {
   setUsePerformedTasksList: (enabled: boolean) => void;
   setPromptStatusOnStart: (enabled: boolean) => void;
   isConfigured: boolean;
-  /** Incremented each time settings are saved, so dependent contexts can refetch */
+  /** Incremented each time connection settings are saved, so dependent contexts can refetch */
   settingsVersion: number;
 }
 
@@ -28,8 +45,12 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [settingsVersion, setSettingsVersion] = useState(0);
 
   const setApiKey = useCallback((key: string) => {
+    const prev = localStorage.getItem('redmineApiKey') || '';
     localStorage.setItem('redmineApiKey', key);
     setApiKeyState(key);
+    if (prev !== key) {
+      clearAllRedmineDataCaches();
+    }
     setSettingsVersion(v => v + 1);
   }, []);
 
@@ -39,21 +60,23 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       normalized = `https://${normalized}`;
     }
     normalized = normalized.replace(/\/$/, '');
+    const prev = localStorage.getItem('redmineUrl') || '';
     localStorage.setItem('redmineUrl', normalized);
     setRedmineUrlState(normalized);
+    if (prev !== normalized) {
+      clearAllRedmineDataCaches();
+    }
     setSettingsVersion(v => v + 1);
   }, []);
 
   const setUsePerformedTasksList = useCallback((enabled: boolean) => {
     localStorage.setItem('usePerformedTasksList', enabled ? 'true' : 'false');
     setUsePerformedTasksListState(enabled);
-    setSettingsVersion(v => v + 1);
   }, []);
 
   const setPromptStatusOnStart = useCallback((enabled: boolean) => {
     localStorage.setItem('promptStatusOnStart', enabled ? 'true' : 'false');
     setPromptStatusOnStartState(enabled);
-    setSettingsVersion(v => v + 1);
   }, []);
 
   const isConfigured = Boolean(apiKey && redmineUrl);

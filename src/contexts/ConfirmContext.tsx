@@ -1,4 +1,4 @@
-import React, { useState, createContext, useContext, useCallback } from 'react';
+import React, { useState, createContext, useContext, useCallback, useRef, useEffect } from 'react';
 import { Modal, Button, Text, Group } from '@mantine/core';
 import { useLanguage } from './LanguageContext';
 
@@ -35,24 +35,38 @@ export const ConfirmProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const { t } = useLanguage();
   const [isOpen, setIsOpen] = useState(false);
   const [options, setOptions] = useState<ConfirmOptions | null>(null);
-  const [resolver, setResolver] = useState<((value: boolean) => void) | null>(null);
+  const resolverRef = useRef<((value: boolean) => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      resolverRef.current?.(false);
+      resolverRef.current = null;
+    };
+  }, []);
 
   const confirm = useCallback((opts: ConfirmOptions): Promise<boolean> => {
     return new Promise<boolean>((resolve) => {
+      if (resolverRef.current) {
+        resolverRef.current(false);
+      }
       setOptions(opts);
-      setResolver(() => resolve);
+      resolverRef.current = resolve;
       setIsOpen(true);
     });
   }, []);
 
   const handleConfirm = () => {
     setIsOpen(false);
-    resolver?.(true);
+    const resolve = resolverRef.current;
+    resolverRef.current = null;
+    resolve?.(true);
   };
 
   const handleCancel = () => {
     setIsOpen(false);
-    resolver?.(false);
+    const resolve = resolverRef.current;
+    resolverRef.current = null;
+    resolve?.(false);
   };
 
   return (

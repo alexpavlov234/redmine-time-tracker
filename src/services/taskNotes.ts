@@ -63,8 +63,9 @@ export function getAllNotes(): NoteItem[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
-      cachedNotes = JSON.parse(raw);
-      return cachedNotes || [];
+      const parsed = JSON.parse(raw);
+      cachedNotes = Array.isArray(parsed) ? parsed : [];
+      return cachedNotes;
     }
 
     // Check if legacy data exists and migrate it
@@ -101,7 +102,7 @@ export function saveAllNotes(notes: NoteItem[]): void {
 /// <returns>Array of NoteItem records attached to the specified task.</returns>
 export function getNotesForTask(taskId: number | string | undefined | null): NoteItem[] {
   if (!taskId) return [];
-  const cleanId = String(taskId).replace(/^#/, '').trim();
+  const cleanId = String(taskId).trim().replace(/^#+/, '').trim();
   if (!cleanId) return [];
   const all = getAllNotes();
   return all
@@ -153,7 +154,7 @@ export function upsertNote(noteData: {
 }): NoteItem {
   const all = [...getAllNotes()];
   const now = Date.now();
-  const cleanTaskId = noteData.taskId ? String(noteData.taskId).replace(/^#/, '').trim() : null;
+  const cleanTaskId = noteData.taskId ? String(noteData.taskId).trim().replace(/^#+/, '').trim() : null;
 
   if (noteData.id) {
     const existingIndex = all.findIndex((n) => n.id === noteData.id);
@@ -161,7 +162,7 @@ export function upsertNote(noteData: {
       const updated: NoteItem = {
         ...all[existingIndex],
         ...noteData,
-        taskId: cleanTaskId,
+        taskId: noteData.taskId !== undefined ? cleanTaskId : all[existingIndex].taskId,
         labels: noteData.labels ?? all[existingIndex].labels ?? [],
         updatedAt: now,
       };

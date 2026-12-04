@@ -59,6 +59,14 @@ export function setLastUserActivity(activityId: number | string): void {
 }
 
 /// <summary>
+/// Clears in-memory task activity caches (e.g. when switching Redmine accounts/servers).
+/// </summary>
+export function clearTaskActivityCache(): void {
+  taskActivityCache.clear();
+  cachedUserLastActivity = null;
+}
+
+/// <summary>
 /// Retrieves the last activity ID used for a given task/issue.
 /// Priority:
 /// 1. Task-specific activity from memory / localStorage.
@@ -78,7 +86,7 @@ export async function getLastActivityForTask(
   const isAllowed = (actId: string | null | undefined): actId is string =>
     Boolean(actId && (!allowedSet || allowedSet.has(actId)));
 
-  const cleanId = String(taskId).replace(/^#/, '').trim();
+  const cleanId = String(taskId).trim().replace(/^#+/, '').trim();
   if (!cleanId) {
     const userAct = await getLastUserActivity();
     return isAllowed(userAct) ? userAct : null;
@@ -109,9 +117,13 @@ export async function getLastActivityForTask(
     // ignore storage errors
   }
 
+  let querySucceeded = false;
+  let foundDisallowedEntry = false;
+
   // 3. Query Redmine for user's last time entry on this specific issue
   try {
     const data = await redmineApiRequest(`/time_entries.json?issue_id=${cleanId}&user_id=me&limit=1`);
+    querySucceeded = true;
     const entries = data?.time_entries || [];
     if (entries.length > 0 && entries[0].activity?.id) {
       const actId = String(entries[0].activity.id);
@@ -119,6 +131,7 @@ export async function getLastActivityForTask(
         setLastActivityForTask(cleanId, actId);
         return actId;
       }
+      foundDisallowedEntry = true;
     }
   } catch (err) {
     console.warn(`Could not fetch user's last activity for issue #${cleanId}:`, err);
@@ -127,6 +140,7 @@ export async function getLastActivityForTask(
   // 4. Fallback: Query Redmine for any last time entry on this issue by anyone
   try {
     const generalData = await redmineApiRequest(`/time_entries.json?issue_id=${cleanId}&limit=1`);
+    querySucceeded = true;
     const genEntries = generalData?.time_entries || [];
     if (genEntries.length > 0 && genEntries[0].activity?.id) {
       const actId = String(genEntries[0].activity.id);
@@ -134,13 +148,16 @@ export async function getLastActivityForTask(
         taskActivityCache.set(cleanId, actId);
         return actId;
       }
+      foundDisallowedEntry = true;
     }
   } catch (err) {
     console.warn(`Could not fetch general last activity for issue #${cleanId}:`, err);
   }
 
-  // Record negative task-specific cache so we don't re-query Redmine repeatedly for this task
-  taskActivityCache.set(cleanId, '');
+  // Record negative task-specific cache only when queries succeeded and no task entry existed
+  if (querySucceeded && !foundDisallowedEntry) {
+    taskActivityCache.set(cleanId, '');
+  }
 
   // 5. Fallback: Check user's last activity across all tasks (without caching it under this task ID)
   const userGeneralActivity = await getLastUserActivity();
