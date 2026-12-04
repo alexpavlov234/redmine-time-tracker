@@ -38,7 +38,7 @@ import {
 } from '@tabler/icons-react';
 import type { TimeEntry } from '../../../types';
 import type { ProjectBudgetMetadata, ClientExportConfig, TaskTimeSummary, ExportLanguage, LogoPosition } from '../../../types/pm';
-import { exportToCsv, exportTranslations, getLocalizedPeriodLabel, groupEntriesByTask } from '../../../services/pmService';
+import { exportToCsv, exportTranslations, getLocalizedPeriodLabel, groupEntriesByTask, isEntryBillable } from '../../../services/pmService';
 import { getIssues } from '../../../services/redmine';
 import { useUser } from '../../../contexts/UserContext';
 import { useLanguage } from '../../../contexts/LanguageContext';
@@ -331,13 +331,7 @@ export const ClientExportModal: React.FC<ClientExportModalProps> = ({
   const exportEntries = useMemo(() => {
     if (subjectsRevision < 0) return [];
     if (!showBillableOnly) return entries;
-    return entries.filter(e => {
-      return e.custom_fields?.some(
-        cf =>
-          (cf.name?.toLowerCase().includes('billable') || cf.id === 4) &&
-          (cf.value === '1' || cf.value === 'true')
-      );
-    });
+    return entries.filter(e => isEntryBillable(e));
   }, [entries, showBillableOnly, subjectsRevision]);
 
   // Exclude-aware entries (only included items)
@@ -397,12 +391,7 @@ export const ClientExportModal: React.FC<ClientExportModalProps> = ({
     for (const e of includedEntries) {
       const h = Number(e.hours) || 0;
       hours += h;
-      const isBillable = e.custom_fields?.some(
-        cf =>
-          (cf.name?.toLowerCase().includes('billable') || cf.id === 4) &&
-          (cf.value === '1' || cf.value === 'true')
-      );
-      if (isBillable || !e.custom_fields || e.custom_fields.length === 0) {
+      if (isEntryBillable(e)) {
         billableHours += h;
       }
     }
@@ -506,12 +495,15 @@ export const ClientExportModal: React.FC<ClientExportModalProps> = ({
     const originalDocTitle = document.title;
     document.title = printDocTitle;
 
+    const escapeHtml = (str: string) =>
+      str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
     doc.open();
     doc.write(`<!DOCTYPE html>
 <html lang="${language}">
 <head>
   <meta charset="utf-8" />
-  <title>${printDocTitle}</title>
+  <title>${escapeHtml(printDocTitle)}</title>
   ${styleTags}
   <style>
     @page {

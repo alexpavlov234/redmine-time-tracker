@@ -3,12 +3,14 @@ import { clearRedmineCaches } from '../services/redmine';
 import { clearPmCaches } from '../services/pmService';
 import { clearTaskActivityCache } from '../services/taskActivity';
 import { clearProjectTasksCache } from '../hooks/useTasksForProject';
+import { clearCalendarMonthCache } from '../features/calendar/hooks/useCalendarEntries';
 
 function clearAllRedmineDataCaches(): void {
   clearRedmineCaches();
   clearPmCaches();
   clearTaskActivityCache();
   clearProjectTasksCache();
+  clearCalendarMonthCache();
   try {
     localStorage.removeItem('redmine_custom_fields_cache');
     localStorage.removeItem('billableFieldId');

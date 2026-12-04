@@ -196,6 +196,7 @@ export const TimeEntryFormModal: React.FC<TimeEntryFormModalProps> = ({
 
   const initializedTargetRef = useRef<string | null>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hasSubmittedRef = useRef<boolean>(false);
 
   useEffect(() => {
     return () => {
@@ -217,6 +218,7 @@ export const TimeEntryFormModal: React.FC<TimeEntryFormModalProps> = ({
         clearTimeout(closeTimerRef.current);
         closeTimerRef.current = null;
       }
+      hasSubmittedRef.current = false;
       if (initializedTargetRef.current !== null) {
         initializedTargetRef.current = null;
         form.reset();
@@ -468,6 +470,7 @@ export const TimeEntryFormModal: React.FC<TimeEntryFormModalProps> = ({
       setFormResult({ success: true, message: t('committedSuccessMsg') });
     }
 
+    hasSubmittedRef.current = true;
     if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
     closeTimerRef.current = setTimeout(() => {
       onSuccess();
@@ -476,7 +479,7 @@ export const TimeEntryFormModal: React.FC<TimeEntryFormModalProps> = ({
   };
 
   const handleSubmit = async (values: typeof form.values) => {
-    if (isSubmitting || formResult?.success) return;
+    if (isSubmitting || hasSubmittedRef.current) return;
     setIsSubmitting(true);
     setFormResult(null);
     try {
@@ -522,12 +525,14 @@ export const TimeEntryFormModal: React.FC<TimeEntryFormModalProps> = ({
       // Update recently used projects
       refreshRecentProjects().catch(() => {});
 
+      hasSubmittedRef.current = true;
       if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
       closeTimerRef.current = setTimeout(() => {
         onSuccess();
         onClose();
       }, 600);
     } catch (err: any) {
+      hasSubmittedRef.current = false;
       setFormResult({ success: false, message: err.message || t('timeEntrySubmitFailed') });
       setIsSubmitting(false);
     }

@@ -155,8 +155,11 @@ export const TimeValidationDashboard: React.FC = () => {
     return years;
   }, [currentYear]);
 
+  const fetchSeqRef = React.useRef(0);
+
   const fetchYearEntries = useCallback(async () => {
     if (!user) return;
+    const seq = ++fetchSeqRef.current;
     setIsLoading(true);
     setError(null);
     try {
@@ -165,16 +168,25 @@ export const TimeValidationDashboard: React.FC = () => {
         from: `${selectedYear}-01-01`,
         to: `${selectedYear}-12-31`,
       });
-      setEntries(data);
+      if (seq === fetchSeqRef.current) {
+        setEntries(data);
+      }
     } catch (err: any) {
-      setError(err?.message || 'Failed to load time entries.');
+      if (seq === fetchSeqRef.current) {
+        setError(err?.message || 'Failed to load time entries.');
+      }
     } finally {
-      setIsLoading(false);
+      if (seq === fetchSeqRef.current) {
+        setIsLoading(false);
+      }
     }
   }, [user, selectedYear]);
 
   useEffect(() => {
     fetchYearEntries();
+    return () => {
+      fetchSeqRef.current += 1;
+    };
   }, [fetchYearEntries]);
 
   // 1. Working days validation (excluding weekends, official Bulgarian holidays, and user-marked non-working days)

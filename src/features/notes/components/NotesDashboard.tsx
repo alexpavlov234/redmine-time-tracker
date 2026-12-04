@@ -24,6 +24,7 @@ import { useConfirm } from '../../../contexts/ConfirmContext';
 import { useLanguage } from '../../../contexts/LanguageContext';
 import { NoteCard } from './NoteCard';
 import { NoteEditModal } from './NoteEditModal';
+import { htmlToPlainText } from '../../../utils/formatters';
 import type { NoteItem } from '../../../types';
 
 /// <summary>
@@ -47,6 +48,9 @@ export const NotesDashboard: React.FC = () => {
   /// Filters the list of notes based on active tab, search keywords, and selected label tag.
   /// </summary>
   const filteredNotes = useMemo(() => {
+    const effectiveLabel = selectedLabel && allLabels.includes(selectedLabel) ? selectedLabel : null;
+    const q = searchQuery.trim().toLowerCase();
+
     return allNotes
       .filter((note) => {
         // Tab filtering
@@ -54,15 +58,14 @@ export const NotesDashboard: React.FC = () => {
         if (activeTab === 'tasks' && !note.taskId) return false;
 
         // Label filtering
-        if (selectedLabel && (!note.labels || !note.labels.includes(selectedLabel))) {
+        if (effectiveLabel && (!note.labels || !note.labels.includes(effectiveLabel))) {
           return false;
         }
 
         // Search text filtering
-        if (searchQuery.trim()) {
-          const q = searchQuery.toLowerCase();
+        if (q) {
           const matchTitle = note.title?.toLowerCase().includes(q);
-          const matchContent = note.content.toLowerCase().includes(q);
+          const matchContent = htmlToPlainText(note.content).toLowerCase().includes(q);
           const matchTaskId = note.taskId?.toLowerCase().includes(q);
           const matchTaskSubject = note.taskSubject?.toLowerCase().includes(q);
           const matchLabels = note.labels?.some((l) => l.toLowerCase().includes(q));
@@ -81,7 +84,7 @@ export const NotesDashboard: React.FC = () => {
         }
         return b.updatedAt - a.updatedAt;
       });
-  }, [allNotes, activeTab, selectedLabel, searchQuery]);
+  }, [allNotes, allLabels, activeTab, selectedLabel, searchQuery]);
 
   /// <summary>
   /// Opens modal for editing an existing note.

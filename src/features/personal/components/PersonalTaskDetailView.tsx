@@ -70,6 +70,19 @@ export const PersonalTaskDetailView: React.FC = () => {
   const [editNoteTitle, setEditNoteTitle] = useState('');
   const [editNoteContent, setEditNoteContent] = useState('');
 
+  React.useEffect(() => {
+    setIsEditingTitle(false);
+    setTitleDraft('');
+    setIsAddingNote(false);
+    setNewNoteTitle('');
+    setNewNoteContent('');
+    setEditingNoteId(null);
+    setEditNoteTitle('');
+    setEditNoteContent('');
+  }, [taskId]);
+
+  const stickyNotes = task?.stickyNotes || [];
+
   if (!task) {
     return (
       <Stack align="center" gap="md" py="xl">
@@ -260,9 +273,9 @@ export const PersonalTaskDetailView: React.FC = () => {
       <Group justify="space-between" align="center">
         <Group gap="xs">
           <Title order={4}>{t('stickyNotesHeading')}</Title>
-          {task.stickyNotes.length > 0 && (
+          {stickyNotes.length > 0 && (
             <Badge variant="light" color="blue" size="md">
-              {task.stickyNotes.length}
+              {stickyNotes.length}
             </Badge>
           )}
         </Group>
@@ -329,7 +342,7 @@ export const PersonalTaskDetailView: React.FC = () => {
       )}
 
       {/* Sticky Notes Grid */}
-      {task.stickyNotes.length === 0 && !isAddingNote ? (
+      {stickyNotes.length === 0 && !isAddingNote ? (
         <Paper withBorder p="xl" radius="md" ta="center" bg="var(--mantine-color-default)">
           <Stack align="center" gap="sm" py="md">
             <IconNote size={36} color="var(--mantine-color-gray-5)" />
@@ -348,7 +361,7 @@ export const PersonalTaskDetailView: React.FC = () => {
         </Paper>
       ) : (
         <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="md">
-          {task.stickyNotes.map((note) => {
+          {stickyNotes.map((note) => {
             const isEditing = editingNoteId === note.id;
 
             return (

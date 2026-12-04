@@ -171,7 +171,9 @@
                   return reject(new Error('Няма отговор от фоновия процес на разширението.'));
                 }
                 if (!res.ok) {
-                  return reject(new Error(res.error || `HTTP ${res.status}: ${res.statusText}`));
+                  const httpErr = new Error(res.error || `HTTP ${res.status}: ${res.statusText}`);
+                  httpErr.isHttpError = true;
+                  return reject(httpErr);
                 }
                 resolve(res.data);
               }
@@ -181,8 +183,11 @@
           }
         });
         return response;
-      } catch {
-        // Fallback to direct fetch if service worker is unavailable or context invalidated
+      } catch (err) {
+        if (err && err.isHttpError) {
+          throw err;
+        }
+        // Fallback to direct fetch only if service worker is unavailable or context invalidated
         return await directFetch(url, options);
       }
     }
@@ -210,19 +215,42 @@
   }
 
   /// <summary>
+  /// Verifies whether the current browser page belongs to the configured Redmine instance
+  /// (or matches Redmine DOM markers when no URL is configured yet).
+  /// </summary>
+  function isRedminePage(creds) {
+    if (creds && creds.redmineUrl) {
+      try {
+        return new URL(creds.redmineUrl).origin === window.location.origin;
+      } catch {
+        return false;
+      }
+    }
+    const hasRailsCsrf = Boolean(document.querySelector('meta[name="csrf-param"][content="authenticity_token"]'));
+    const hasRedmineChrome = Boolean(
+      document.getElementById('top-menu') ||
+      document.getElementById('main-menu') ||
+      (document.body && /\bcontroller-(issues|timelog|projects)\b/.test(document.body.className))
+    );
+    return hasRailsCsrf && hasRedmineChrome;
+  }
+
+  /// <summary>
   /// Builds proxy request headers containing stored Redmine URL and API key.
+  /// Only attaches the stored API key when targeting the explicitly configured Redmine URL.
   /// </summary>
   /// <param name="includeContentType">Whether to include Content-Type: application/json.</param>
   /// <returns>Headers object for proxy requests.</returns>
   async function getProxyCredentialHeaders(includeContentType = true) {
     const creds = await getStoredCredentials();
+    const targetUrl = creds.redmineUrl || window.location.origin;
     const headers = {
-      'X-Redmine-URL': creds.redmineUrl || window.location.origin,
+      'X-Redmine-URL': targetUrl,
     };
     if (includeContentType) {
       headers['Content-Type'] = 'application/json';
     }
-    if (creds.redmineApiKey) {
+    if (creds.redmineApiKey && creds.redmineUrl) {
       headers['X-Redmine-API-Key'] = creds.redmineApiKey;
     }
     return headers;
@@ -343,6 +371,7 @@
   async function showStartModal(issueId, subject, project, btn) {
     closeModal();
     const statuses = await getRedmineStatuses();
+    closeModal();
 
     const overlay = document.createElement('div');
     overlay.id = MODAL_CONTAINER_ID;
@@ -869,7 +898,11 @@
 
         const redirectedToLogin = formRes.redirected && /\/login/i.test(formRes.url || '');
         if (!redirectedToLogin && (formRes.ok || formRes.status === 200 || formRes.status === 302)) {
-          return { ok: true };
+          const bodyText = await formRes.text();
+          if (!/id=["']errorExplanation["']/i.test(bodyText)) {
+            return { ok: true };
+          }
+          lastError = new Error('Redmine отхвърли промяната (validation error).');
         }
       } catch (formErr) {
         console.warn('[RTT] Direct form update failed, trying edit page fetch...', formErr);
@@ -905,7 +938,11 @@
 
           const submitRedirectedToLogin = res.redirected && /\/login/i.test(res.url || '');
           if (!submitRedirectedToLogin && (res.ok || res.status === 200 || res.status === 302)) {
-            return { ok: true };
+            const bodyText = await res.text();
+            if (!/id=["']errorExplanation["']/i.test(bodyText)) {
+              return { ok: true };
+            }
+            lastError = new Error('Redmine отхвърли промяната (validation error).');
           }
         }
       }
@@ -1561,6 +1598,11 @@
   /// Main initialization router: runs issue timer on issue pages and find/replace on time entries.
   /// </summary>
   async function init() {
+    const creds = await getStoredCredentials();
+    if (!isRedminePage(creds)) {
+      return;
+    }
+
     const issueId = getIssueId();
     if (issueId) {
       await initIssueTimer(issueId);

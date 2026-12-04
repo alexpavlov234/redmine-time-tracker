@@ -64,6 +64,11 @@ export function setLastUserActivity(activityId: number | string): void {
 export function clearTaskActivityCache(): void {
   taskActivityCache.clear();
   cachedUserLastActivity = null;
+  try {
+    localStorage.removeItem('last_user_activity');
+  } catch {
+    // ignore storage errors
+  }
 }
 
 /// <summary>

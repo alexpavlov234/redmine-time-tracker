@@ -879,7 +879,7 @@ export function exportToCsv(entries: TimeEntry[], config: ClientExportConfig, pr
 
   const escapeCsvCell = (raw: string): string => {
     let cleaned = raw.replace(/[\r\n]+/g, ' ');
-    if (/^[=+\-@\t\r]/.test(cleaned)) {
+    if (cleaned !== '-' && /^[=+\-@\t\r]/.test(cleaned)) {
       cleaned = `'${cleaned}`;
     }
     return `"${cleaned.replace(/"/g, '""')}"`;

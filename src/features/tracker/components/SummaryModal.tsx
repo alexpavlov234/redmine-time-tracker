@@ -75,6 +75,7 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({ isOpen, onClose }) =
   const { customFields } = useCustomFields();
 
   const prevIsOpenRef = useRef(false);
+  const openSeqRef = useRef(0);
 
   /// <summary>
   /// Populates form only when the modal dialog transitions from closed to open.
@@ -84,6 +85,7 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({ isOpen, onClose }) =
     if (!isOpen) {
       if (prevIsOpenRef.current) {
         prevIsOpenRef.current = false;
+        openSeqRef.current += 1;
         setSelectedProjectId('');
         setSelectedTaskId('');
         setSelectedTaskSubject('');
@@ -102,6 +104,7 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({ isOpen, onClose }) =
 
     if (!prevIsOpenRef.current) {
       prevIsOpenRef.current = true;
+      const openSeq = ++openSeqRef.current;
 
       if (activeTodo?.taskId) {
         const hasConcreteProject = Boolean(activeTodo.projectId && activeTodo.projectId !== 'my_issues');
@@ -112,7 +115,7 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({ isOpen, onClose }) =
             setIsResolvingProject(true);
             getIssue(parsedTaskNum)
               .then((issue) => {
-                if (!prevIsOpenRef.current || !issue) return;
+                if (openSeqRef.current !== openSeq || !issue) return;
                 if (issue.project?.id) {
                   setSelectedProjectId(String(issue.project.id));
                 }
@@ -122,7 +125,7 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({ isOpen, onClose }) =
               })
               .catch(() => {})
               .finally(() => {
-                if (prevIsOpenRef.current) {
+                if (openSeqRef.current === openSeq) {
                   setIsResolvingProject(false);
                 }
               });

@@ -9,6 +9,10 @@ import { useUser } from '../../../contexts/UserContext';
  */
 const monthCache = new Map<string, Record<string, TimeEntry[]>>();
 
+export function clearCalendarMonthCache(): void {
+  monthCache.clear();
+}
+
 /// <summary>
 /// Hook to retrieve and cache time entries for a given month grouped by date.
 /// Batches issue subject queries and minimizes Redmine API roundtrips.

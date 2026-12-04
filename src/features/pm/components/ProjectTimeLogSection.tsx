@@ -30,7 +30,7 @@ import {
 } from '@tabler/icons-react';
 import type { TimeEntry } from '../../../types';
 import type { DateRangePreset } from '../hooks/useProjectManagerData';
-import { groupEntriesByTask, groupEntriesByMember } from '../../../services/pmService';
+import { groupEntriesByTask, groupEntriesByMember, isEntryBillable } from '../../../services/pmService';
 import { useSettings } from '../../../contexts/SettingsContext';
 import { useLanguage } from '../../../contexts/LanguageContext';
 import { formatDisplayDate } from '../../../utils/formatters';
@@ -141,10 +141,7 @@ export const ProjectTimeLogSection: React.FC<ProjectTimeLogSectionProps> = ({
     for (const e of filteredEntries) {
       const h = Number(e.hours) || 0;
       total += h;
-      const isBillable = e.custom_fields?.some(
-        cf => (cf.name?.toLowerCase().includes('billable') || cf.id === 4) && (cf.value === '1' || cf.value === 'true')
-      );
-      if (isBillable || !e.custom_fields || e.custom_fields.length === 0) {
+      if (isEntryBillable(e)) {
         billable += h;
       }
       if (e.issue?.id) taskSet.add(e.issue.id);
@@ -412,11 +409,7 @@ export const ProjectTimeLogSection: React.FC<ProjectTimeLogSectionProps> = ({
                   </Table.Thead>
                   <Table.Tbody>
                     {filteredEntries.map(entry => {
-                      const isBillable = entry.custom_fields?.some(
-                        cf =>
-                          (cf.name?.toLowerCase().includes('billable') || cf.id === 4) &&
-                          (cf.value === '1' || cf.value === 'true')
-                      );
+                      const isBillable = isEntryBillable(entry);
                       const issueId = entry.issue?.id;
                       const issueLink = issueId && cleanUrl ? `${cleanUrl}/issues/${issueId}` : null;
 

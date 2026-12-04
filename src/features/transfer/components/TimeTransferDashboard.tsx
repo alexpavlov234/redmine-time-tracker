@@ -280,10 +280,15 @@ export const TimeTransferDashboard: React.FC = () => {
     };
   }, [targetProjectId, datePreset, customFrom, customTo, userFilter, user?.id]);
 
+  const globalPercentageRef = useRef(globalPercentage);
+  globalPercentageRef.current = globalPercentage;
+  const loadSourceSeqRef = useRef(0);
+
   // Fetch logged time entries for source project and group by task
   const loadSourceTasks = useCallback(async () => {
     if (!sourceProjectId) return;
 
+    const seq = ++loadSourceSeqRef.current;
     setIsLoadingEntries(true);
     try {
       const { from, to } = getDateRange(datePreset, customFrom, customTo);
@@ -299,6 +304,7 @@ export const TimeTransferDashboard: React.FC = () => {
       }
 
       const entries: TimeEntry[] = await getAllUserTimeEntries(params as any);
+      if (seq !== loadSourceSeqRef.current) return;
 
       // Merge unique users found in entries into projectColleagues
       setProjectColleagues(prev => {
@@ -333,6 +339,7 @@ export const TimeTransferDashboard: React.FC = () => {
 
       const newMappings: TaskTransferMapping[] = [];
       const currentTargetTasks = targetTasksRef.current;
+      const initialPct = globalPercentageRef.current;
 
       taskGroups.forEach(({ task, entries: groupEntries }, taskId) => {
         const totalHours = roundHours(
@@ -357,7 +364,7 @@ export const TimeTransferDashboard: React.FC = () => {
           entryTargetTaskIds: {},
           targetTaskId: match ? String(match.id) : '',
           targetTaskSubject: match ? match.subject : undefined,
-          percentage: globalPercentage,
+          percentage: initialPct,
           selected: true,
           status: 'idle',
         });
@@ -367,18 +374,25 @@ export const TimeTransferDashboard: React.FC = () => {
       newMappings.sort((a, b) => b.totalLoggedHours - a.totalLoggedHours);
       setMappings(newMappings);
     } catch (err: unknown) {
-      console.error('Failed to load source project entries:', err);
-      setMappings([]);
+      if (seq === loadSourceSeqRef.current) {
+        console.error('Failed to load source project entries:', err);
+        setMappings([]);
+      }
     } finally {
-      setIsLoadingEntries(false);
+      if (seq === loadSourceSeqRef.current) {
+        setIsLoadingEntries(false);
+      }
     }
-  }, [sourceProjectId, datePreset, customFrom, customTo, userFilter, user?.id, globalPercentage]);
+  }, [sourceProjectId, datePreset, customFrom, customTo, userFilter, user?.id]);
 
   // Auto-fetch source tasks whenever source project or main filter changes
   useEffect(() => {
     if (sourceProjectId) {
       loadSourceTasks();
     }
+    return () => {
+      loadSourceSeqRef.current += 1;
+    };
   }, [sourceProjectId, datePreset, userFilter, loadSourceTasks]);
 
   // Fetch project memberships (members) for source project
@@ -510,6 +524,8 @@ export const TimeTransferDashboard: React.FC = () => {
       };
       if (userFilter === 'me') {
         params.user_id = user?.id || 'me';
+      } else if (userFilter !== 'all') {
+        params.user_id = userFilter;
       }
       const entries: TimeEntry[] = await getAllUserTimeEntries(params as any);
       if (entries.length === 0) {

@@ -200,6 +200,7 @@ export const ProjectTaskActivityFields: React.FC<ProjectTaskActivityFieldsProps>
   useEffect(() => {
     if (!taskId) {
       quickLoadSeqRef.current += 1;
+      setIsLoadingIssue(false);
       setLoadedTask(null);
       setPendingActivityTaskId(null);
       lastSearchedIdRef.current = '';
@@ -308,6 +309,7 @@ export const ProjectTaskActivityFields: React.FC<ProjectTaskActivityFieldsProps>
   const handleTaskDropdownSelect = (val: string | null) => {
     const selectedId = val || '';
     quickLoadSeqRef.current += 1;
+    setIsLoadingIssue(false);
     userTypedTaskIdRef.current = false;
 
     if (!selectedId) {
@@ -321,6 +323,7 @@ export const ProjectTaskActivityFields: React.FC<ProjectTaskActivityFieldsProps>
       projectTasks.find(item => item.id.toString() === selectedId) ||
       (loadedTask?.id.toString() === selectedId ? loadedTask : null);
 
+    if (task) setLoadedTask(task);
     onTaskChange(selectedId, task);
     setPendingActivityTaskId(selectedId);
 
@@ -340,6 +343,7 @@ export const ProjectTaskActivityFields: React.FC<ProjectTaskActivityFieldsProps>
     if (newProjectId === projectId) return;
 
     quickLoadSeqRef.current += 1;
+    setIsLoadingIssue(false);
     userTypedTaskIdRef.current = false;
     setPendingActivityTaskId(null);
 

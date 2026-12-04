@@ -14,6 +14,7 @@ import { IconDeviceFloppy } from '@tabler/icons-react';
 import { RichTextNoteEditor } from '../../../components/common/RichTextNoteEditor';
 import { useTaskNotes } from '../../../hooks/useTaskNotes';
 import { useLanguage } from '../../../contexts/LanguageContext';
+import { htmlToPlainText } from '../../../utils/formatters';
 import type { NoteItem } from '../../../types';
 
 /// <summary>
@@ -75,14 +76,18 @@ export const NoteEditModal: React.FC<NoteEditModalProps> = ({
     }
   }, [isOpen, note, defaultTaskId, defaultTaskSubject]);
 
+  const isTaskNote = noteType === 'task';
+  const cleanedTaskIdValue = taskId ? taskId.trim().replace(/^#+/, '').trim() : '';
+  const hasVisibleContent = Boolean(htmlToPlainText(content) || /<img\b/i.test(content));
+  const canSave = hasVisibleContent && (!isTaskNote || Boolean(cleanedTaskIdValue));
+
   /// <summary>
   /// Handles submitting the note data to persistent storage.
   /// </summary>
   const handleSave = () => {
-    if (!content.trim()) return;
+    if (!canSave) return;
 
-    const isTask = noteType === 'task';
-    const cleanTaskId = isTask && taskId ? taskId.replace(/^#/, '').trim() : null;
+    const cleanTaskId = isTaskNote ? cleanedTaskIdValue : null;
 
     saveNoteItem({
       id: note?.id,
@@ -90,7 +95,7 @@ export const NoteEditModal: React.FC<NoteEditModalProps> = ({
       content,
       labels,
       taskId: cleanTaskId,
-      taskSubject: isTask ? taskSubject.trim() || null : null,
+      taskSubject: isTaskNote ? taskSubject.trim() || null : null,
       pinned,
     });
 
@@ -177,7 +182,7 @@ export const NoteEditModal: React.FC<NoteEditModalProps> = ({
           <Button
             leftSection={<IconDeviceFloppy size={16} />}
             onClick={handleSave}
-            disabled={!content.trim()}
+            disabled={!canSave}
           >
             {t('saveNoteBtn')}
           </Button>
