@@ -1,4 +1,5 @@
 import type { RedmineIssue, TimeEntry, CustomField } from '../types';
+import { getStorageItem, setStorageItem } from './appStorage';
 
 // Configuration for proxy URL
 const IS_DEV = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
@@ -100,8 +101,8 @@ export async function redmineApiRequest(endpoint: string, method: string = 'GET'
     }
 
     const executeRequest = async () => {
-        const apiKey = localStorage.getItem('redmineApiKey');
-        let redmineUrl = localStorage.getItem('redmineUrl') || '';
+        const apiKey = getStorageItem('redmineApiKey');
+        let redmineUrl = getStorageItem('redmineUrl') || '';
 
         if (!apiKey) {
             throw new Error('Redmine API Key not configured.');
@@ -757,7 +758,7 @@ export async function detectBillableField() {
 
         if (billableField) {
             console.log('Auto-detected billable field:', billableField);
-            localStorage.setItem('billableFieldId', billableField.id.toString());
+            setStorageItem('billableFieldId', billableField.id.toString());
             return billableField;
         }
 

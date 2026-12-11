@@ -40,6 +40,7 @@ import type { TimeEntry } from '../../../types';
 import type { ProjectBudgetMetadata, ClientExportConfig, TaskTimeSummary, ExportLanguage, LogoPosition } from '../../../types/pm';
 import { exportToCsv, exportTranslations, getLocalizedPeriodLabel, groupEntriesByTask, isEntryBillable } from '../../../services/pmService';
 import { getIssues } from '../../../services/redmine';
+import { getStorageItem, setStorageItem, removeStorageItem } from '../../../services/appStorage';
 import { useUser } from '../../../contexts/UserContext';
 import { useLanguage } from '../../../contexts/LanguageContext';
 import { formatDisplayDate } from '../../../utils/formatters';
@@ -108,19 +109,19 @@ export const ClientExportModal: React.FC<ClientExportModalProps> = ({
   // Active translation dictionary
   const t = exportTranslations[language];
 
-  // Company logo state (cached in browser localStorage)
+  // Company logo state (persisted via app storage)
   const [companyLogo, setCompanyLogo] = useState<string | null>(() => {
     try {
-      return localStorage.getItem('pm_company_logo_data') || null;
+      return getStorageItem('pm_company_logo_data') || null;
     } catch {
       return null;
     }
   });
 
-  // Company logo position: 'top-right' | 'top-left' | 'center' (persisted in browser localStorage)
+  // Company logo position: 'top-right' | 'top-left' | 'center' (persisted via app storage)
   const [logoPosition, setLogoPosition] = useState<LogoPosition>(() => {
     try {
-      return (localStorage.getItem('pm_logo_position') as LogoPosition) || 'top-right';
+      return (getStorageItem('pm_logo_position') as LogoPosition) || 'top-right';
     } catch {
       return 'top-right';
     }
@@ -129,7 +130,7 @@ export const ClientExportModal: React.FC<ClientExportModalProps> = ({
   // Creator name and issue date
   const [createdBy, setCreatedBy] = useState<string>(() => {
     try {
-      return localStorage.getItem('pm_last_created_by') || localStorage.getItem('pm_last_issued_by') || defaultIssuer;
+      return getStorageItem('pm_last_created_by') || getStorageItem('pm_last_issued_by') || defaultIssuer;
     } catch {
       return defaultIssuer;
     }
@@ -199,9 +200,9 @@ export const ClientExportModal: React.FC<ClientExportModalProps> = ({
       if (base64) {
         setCompanyLogo(base64);
         try {
-          localStorage.setItem('pm_company_logo_data', base64);
+          setStorageItem('pm_company_logo_data', base64);
         } catch (err) {
-          console.warn('Failed to cache logo in localStorage:', err);
+          console.warn('Failed to persist logo in app storage:', err);
         }
       }
     };
@@ -209,25 +210,25 @@ export const ClientExportModal: React.FC<ClientExportModalProps> = ({
   };
 
   /// <summary>
-  /// Clears company logo from state and browser localStorage.
+  /// Clears company logo from state and app storage.
   /// </summary>
   const handleRemoveLogo = () => {
     setCompanyLogo(null);
     try {
-      localStorage.removeItem('pm_company_logo_data');
+      removeStorageItem('pm_company_logo_data');
     } catch {
       // ignore
     }
   };
 
   /// <summary>
-  /// Handles updating the company logo position and persisting to localStorage.
+  /// Handles updating the company logo position and persisting to app storage.
   /// </summary>
   /// <param name="pos">Selected logo position ('top-right' | 'top-left' | 'center').</param>
   const handleLogoPositionChange = (pos: LogoPosition) => {
     setLogoPosition(pos);
     try {
-      localStorage.setItem('pm_logo_position', pos);
+      setStorageItem('pm_logo_position', pos);
     } catch {
       // ignore
     }
@@ -895,8 +896,8 @@ export const ClientExportModal: React.FC<ClientExportModalProps> = ({
                     onChange={e => {
                       setCreatedBy(e.target.value);
                       try {
-                        localStorage.setItem('pm_last_created_by', e.target.value);
-                        localStorage.setItem('pm_last_issued_by', e.target.value);
+                        setStorageItem('pm_last_created_by', e.target.value);
+                        setStorageItem('pm_last_issued_by', e.target.value);
                       } catch {
                         // ignore
                       }

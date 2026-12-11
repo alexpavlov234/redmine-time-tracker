@@ -11,6 +11,7 @@ import { useConfirm } from '../../../contexts/ConfirmContext';
 import { useLanguage } from '../../../contexts/LanguageContext';
 import { useStagedEntries } from '../../../contexts/StagedEntriesContext';
 import { deleteTimeEntry } from '../../../services/redmine';
+import { getStorageItem } from '../../../services/appStorage';
 import { formatDisplayDate } from '../../../utils/formatters';
 import type { TimeEntry, StagedTimeEntry, TimeLogPreset } from '../../../types';
 
@@ -366,7 +367,7 @@ export const LoggedTimeDashboard: React.FC = () => {
     const parsed = clean ? parseInt(clean, 10) : undefined;
     const validIssueId = parsed && !isNaN(parsed) ? parsed : undefined;
 
-    const billableId = localStorage.getItem('billableFieldId');
+    const billableId = getStorageItem('billableFieldId');
     const customFields: Array<{ id: number; value: string | number }> = [];
     if (billableId && !isNaN(parseInt(billableId, 10))) {
       customFields.push({

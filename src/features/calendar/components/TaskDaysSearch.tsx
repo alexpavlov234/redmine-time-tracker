@@ -35,6 +35,7 @@ import { useQueue } from '../../../contexts/QueueContext';
 import { useLanguage } from '../../../contexts/LanguageContext';
 import { useTaskNotes } from '../../../hooks/useTaskNotes';
 import { getAllUserTimeEntries } from '../../../services/redmine';
+import { getStorageItem, setStorageItem } from '../../../services/appStorage';
 import { TaskNoteButton } from '../../../components/common/TaskNoteButton';
 import { RichTextNoteViewer } from '../../../components/common/RichTextNoteEditor';
 import { RedmineIssueLink } from '../../../components/common/RedmineIssueLink';
@@ -102,7 +103,7 @@ export const TaskDaysSearch: React.FC = () => {
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
   const [workdayHours, setWorkdayHours] = useState<number>(() => {
-    const saved = localStorage.getItem('hours_per_day');
+    const saved = getStorageItem('hours_per_day');
     return saved ? parseFloat(saved) || 8 : 8;
   });
 
@@ -116,7 +117,7 @@ export const TaskDaysSearch: React.FC = () => {
   const handleWorkdayHoursChange = (val: string | number) => {
     const num = typeof val === 'number' ? val : parseFloat(val) || 8;
     setWorkdayHours(num);
-    localStorage.setItem('hours_per_day', String(num));
+    setStorageItem('hours_per_day', String(num));
   };
 
   /// <summary>

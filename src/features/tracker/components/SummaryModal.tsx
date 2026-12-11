@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Modal, Button, Select, Textarea, Checkbox, NumberInput, Group, Stack, Text, Alert, Grid, Paper, Tooltip } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { useQueueTimer } from '../../../hooks/useQueueTimer';
@@ -7,6 +7,7 @@ import { useStagedEntries } from '../../../contexts/StagedEntriesContext';
 import { useLanguage } from '../../../contexts/LanguageContext';
 import { useConfirm } from '../../../contexts/ConfirmContext';
 import { redmineApiRequest, getIssue } from '../../../services/redmine';
+import { getStorageItem } from '../../../services/appStorage';
 import { formatTime, cleanTaskId, formatCustomFieldsPayload, htmlToPlainText } from '../../../utils/formatters';
 import { IconSend, IconCheck, IconGitCommit, IconTrash } from '@tabler/icons-react';
 import { useCustomFields } from '../../../hooks/useCustomFields';
@@ -14,6 +15,8 @@ import { useActivitiesForProject } from '../../../hooks/useActivitiesForProject'
 import { useSettings } from '../../../contexts/SettingsContext';
 import { ProjectTaskActivityFields } from '../../../components/common/ProjectTaskActivityFields';
 import { CustomFieldsSection } from '../../../components/common/CustomFieldsSection';
+import { HoursEquivalentHint } from '../../../components/common/HoursEquivalentHint';
+import { ActivityPhrasePicker } from '../../../components/common/ActivityPhrasePicker';
 import { getLastActivityForTask, setLastActivityForTask } from '../../../services/taskActivity';
 import { RedmineIssueLink } from '../../../components/common/RedmineIssueLink';
 
@@ -73,6 +76,25 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({ isOpen, onClose }) =
   };
 
   const { customFields } = useCustomFields();
+
+  const selectedActivityName = useMemo(() => {
+    if (!activityId) return '';
+    const fromProject = projectActivities.find(a => a.id.toString() === activityId)?.name;
+    if (fromProject) return fromProject;
+    if (activeTodo?.activityId && String(activeTodo.activityId) === activityId && activeTodo.activityName) {
+      return activeTodo.activityName;
+    }
+    return '';
+  }, [activityId, projectActivities, activeTodo]);
+
+  const recordedDescription = useMemo(() => {
+    const base = `${t('recordedLabel')}: ${formatTime(totalElapsedTime)}`;
+    if (totalElapsedTime > 0) {
+      const dec = (totalElapsedTime / 3600).toFixed(2);
+      return `${base} (${dec} ${t('hoursShort')})`;
+    }
+    return base;
+  }, [totalElapsedTime, t]);
 
   const prevIsOpenRef = useRef(false);
   const openSeqRef = useRef(0);
@@ -173,7 +195,7 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({ isOpen, onClose }) =
 
       // Initialize custom field values
       const initialValues: Record<number, string> = {};
-      const bId = localStorage.getItem('billableFieldId');
+      const bId = getStorageItem('billableFieldId');
       customFields.forEach(field => {
         if (field.id === Number(bId)) {
           initialValues[field.id] = '1'; // Default billable to true
@@ -193,7 +215,7 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({ isOpen, onClose }) =
     if (!isOpen || customFields.length === 0) return;
 
     setCustomFieldValues(prev => {
-      const bId = localStorage.getItem('billableFieldId');
+      const bId = getStorageItem('billableFieldId');
       const updated = { ...prev };
       let changed = false;
 
@@ -425,17 +447,19 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({ isOpen, onClose }) =
 
                 {/* Side-by-side: Hours & Activity */}
                 <Group align="flex-start" wrap="nowrap">
-                  <NumberInput
-                    label={t('hoursLabel')}
-                    description={`${t('recordedLabel')}: ${formatTime(totalElapsedTime)}`}
-                    value={manualHours}
-                    onChange={setManualHours}
-                    decimalScale={2}
-                    step={0.1}
-                    min={0.1}
-                    withAsterisk
-                    w={120}
-                  />
+                  <Stack gap={2} w={195}>
+                    <NumberInput
+                      label={t('hoursLabel')}
+                      description={recordedDescription}
+                      value={manualHours}
+                      onChange={setManualHours}
+                      decimalScale={2}
+                      step={0.1}
+                      min={0.1}
+                      withAsterisk
+                    />
+                    <HoursEquivalentHint hours={manualHours} />
+                  </Stack>
 
                   <Select
                     label={t('activityLabel')}
@@ -478,16 +502,19 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({ isOpen, onClose }) =
                   layout="stacked"
                 />
 
-                <NumberInput
-                  label={t('hoursLabel')}
-                  description={`${t('recordedLabel')}: ${formatTime(totalElapsedTime)}`}
-                  value={manualHours}
-                  onChange={setManualHours}
-                  decimalScale={2}
-                  step={0.1}
-                  min={0.1}
-                  withAsterisk
-                />
+                <Stack gap={2}>
+                  <NumberInput
+                    label={t('hoursLabel')}
+                    description={recordedDescription}
+                    value={manualHours}
+                    onChange={setManualHours}
+                    decimalScale={2}
+                    step={0.1}
+                    min={0.1}
+                    withAsterisk
+                  />
+                  <HoursEquivalentHint hours={manualHours} />
+                </Stack>
               </>
             )}
 
@@ -534,6 +561,13 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({ isOpen, onClose }) =
                 wrapper: { flex: 1, display: 'flex', flexDirection: 'column' },
                 input: { flex: 1, height: '100%', minHeight: 140, resize: 'vertical' },
               }}
+            />
+
+            <ActivityPhrasePicker
+              activityName={selectedActivityName}
+              currentComment={comments}
+              onChangeComment={setComments}
+              disabled={isSubmitting}
             />
 
             <CustomFieldsSection

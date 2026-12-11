@@ -5,6 +5,7 @@ import { IconSend, IconCheck, IconTrash, IconCirclePlus, IconGitCommit } from '@
 import { useCustomFields } from '../../../hooks/useCustomFields';
 import { useActivitiesForProject } from '../../../hooks/useActivitiesForProject';
 import { createTimeEntry } from '../../../services/redmine';
+import { getStorageItem } from '../../../services/appStorage';
 import type { TimeLogPreset } from '../../../types';
 import { useProjects } from '../../../contexts/ProjectsContext';
 import { useStagedEntries } from '../../../contexts/StagedEntriesContext';
@@ -14,6 +15,8 @@ import { usePresets } from '../../../hooks/usePresets';
 import { SavePresetModal } from './SavePresetModal';
 import { ProjectTaskActivityFields } from '../../../components/common/ProjectTaskActivityFields';
 import { CustomFieldsSection } from '../../../components/common/CustomFieldsSection';
+import { HoursEquivalentHint } from '../../../components/common/HoursEquivalentHint';
+import { ActivityPhrasePicker } from '../../../components/common/ActivityPhrasePicker';
 import { cleanTaskId, formatCustomFieldsPayload } from '../../../utils/formatters';
 
 /// <summary>
@@ -84,7 +87,7 @@ export const BulkLogForm: React.FC<BulkLogFormProps> = ({ selectedDays, onSucces
       setCustomFieldValues(prev => {
         const initialValues: Record<number, string> = { ...prev };
         let hasChanges = false;
-        const billableFieldId = localStorage.getItem('billableFieldId');
+        const billableFieldId = getStorageItem('billableFieldId');
         customFields.forEach(field => {
           if (initialValues[field.id] === undefined) {
             hasChanges = true;
@@ -119,6 +122,18 @@ export const BulkLogForm: React.FC<BulkLogFormProps> = ({ selectedDays, onSucces
     return options;
   }, [presets, selectedPresetId, currentProjectId]);
 
+  const selectedActivityName = useMemo(() => {
+    const actId = form.values.activityId;
+    if (!actId) return '';
+    const fromProject = projectActivities.find(a => a.id.toString() === actId)?.name;
+    if (fromProject) return fromProject;
+    const preset = presets.find(p => p.id === selectedPresetId);
+    if (preset?.activityId === actId && preset.activityName) {
+      return preset.activityName;
+    }
+    return '';
+  }, [form.values.activityId, projectActivities, presets, selectedPresetId]);
+
   const handleApplyPreset = (presetId: string | null) => {
     setSelectedPresetId(presetId);
     if (!presetId) return;
@@ -132,7 +147,7 @@ export const BulkLogForm: React.FC<BulkLogFormProps> = ({ selectedDays, onSucces
       if (preset.hours) form.setFieldValue('hours', preset.hours);
       if (preset.comments !== undefined) form.setFieldValue('comments', preset.comments);
       if (preset.isBillable !== undefined) {
-        const bId = localStorage.getItem('billableFieldId');
+        const bId = getStorageItem('billableFieldId');
         if (bId) {
           setCustomFieldValues(prev => ({
             ...prev,
@@ -153,7 +168,7 @@ export const BulkLogForm: React.FC<BulkLogFormProps> = ({ selectedDays, onSucces
     const taskOpt = additionalTaskOptions.find(t => t.value === taskId);
     const matchedActivity = projectActivities.find(a => a.id.toString() === activityId);
 
-    const billableFieldId = localStorage.getItem('billableFieldId');
+    const billableFieldId = getStorageItem('billableFieldId');
 
     const newPreset: TimeLogPreset = {
       id: 'preset_' + Date.now(),
@@ -366,23 +381,40 @@ export const BulkLogForm: React.FC<BulkLogFormProps> = ({ selectedDays, onSucces
               activityError={form.errors.activityId}
             />
 
-            <NumberInput
-              label={t('hoursPerDayLabel')}
-              placeholder={t('hoursPerDayPlaceholder')}
-              min={0}
-              decimalScale={2}
-              step={0.5}
-              disabled={isDeploying}
-              withAsterisk
-              {...form.getInputProps('hours')}
-            />
+            <Stack gap={2}>
+              <NumberInput
+                label={t('hoursPerDayLabel')}
+                placeholder={t('hoursPerDayPlaceholder')}
+                min={0}
+                decimalScale={2}
+                step={0.5}
+                disabled={isDeploying}
+                withAsterisk
+                {...form.getInputProps('hours')}
+              />
+              <HoursEquivalentHint hours={form.values.hours} />
+            </Stack>
 
-            <TextInput
-              label={t('commentsLabel')}
-              placeholder={t('bulkCommentsPlaceholder')}
-              disabled={isDeploying}
-              {...form.getInputProps('comments')}
-            />
+            <Stack gap={4}>
+              <Group justify="space-between" align="center" wrap="nowrap">
+                <Text size="sm" fw={500}>
+                  {t('commentsLabel')}
+                </Text>
+                <ActivityPhrasePicker
+                  compact
+                  activityName={selectedActivityName}
+                  currentComment={form.values.comments}
+                  onChangeComment={(next) => form.setFieldValue('comments', next)}
+                  disabled={isDeploying}
+                />
+              </Group>
+              <TextInput
+                aria-label={t('commentsLabel')}
+                placeholder={t('bulkCommentsPlaceholder')}
+                disabled={isDeploying}
+                {...form.getInputProps('comments')}
+              />
+            </Stack>
 
             <CustomFieldsSection
               customFields={customFields}

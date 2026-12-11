@@ -142,10 +142,10 @@ html, body {
 @keyframes floating-timer-pulse {
   0%, 100% {
     opacity: 1;
-    box-shadow: 0 0 0 0 rgba(34, 139, 230, 0.45);
+    box-shadow: 0 0 0 0 var(--ft-accent-ring, rgba(34, 139, 230, 0.45));
   }
   50% {
-    opacity: 0.65;
+    opacity: 0.72;
     box-shadow: 0 0 0 5px rgba(34, 139, 230, 0);
   }
 }
@@ -155,6 +155,7 @@ html, body {
   height: 8px;
   border-radius: 50%;
   flex-shrink: 0;
+  background-color: var(--ft-accent, var(--mantine-color-blue-filled));
 }
 
 .floating-timer-dot-running {
@@ -169,18 +170,171 @@ html, body {
 }
 
 .floating-side-timer {
+  --ft-accent: var(--mantine-color-blue-filled);
+  --ft-accent-border: light-dark(rgba(34, 139, 230, 0.36), rgba(77, 171, 247, 0.4));
+  --ft-accent-ring: rgba(34, 139, 230, 0.42);
   position: fixed;
   z-index: 180;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+  will-change: left, top;
+}
+
+.floating-side-timer[data-state="paused"] {
+  --ft-accent: var(--mantine-color-orange-filled);
+  --ft-accent-border: light-dark(rgba(253, 126, 20, 0.4), rgba(255, 169, 77, 0.44));
+  --ft-accent-ring: rgba(253, 126, 20, 0.42);
 }
 
 .floating-side-timer-surface {
+  position: relative;
+  overflow: hidden;
+  background-color: light-dark(rgba(255, 255, 255, 0.96), rgba(37, 38, 43, 0.96));
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-4));
+  box-shadow:
+    light-dark(0 10px 28px rgba(15, 23, 42, 0.12), 0 12px 32px rgba(0, 0, 0, 0.5)),
+    light-dark(0 2px 6px rgba(15, 23, 42, 0.06), 0 2px 8px rgba(0, 0, 0, 0.3));
   transition: transform 0.18s cubic-bezier(0.4, 0, 0.2, 1),
               box-shadow 0.18s cubic-bezier(0.4, 0, 0.2, 1),
+              border-color 0.18s ease,
+              padding 0.18s cubic-bezier(0.4, 0, 0.2, 1),
+              border-radius 0.18s ease,
               opacity 0.18s ease;
   cursor: grab;
+}
+
+.floating-side-timer-card {
+  width: 296px;
+  max-width: calc(100vw - 32px);
+  border-radius: 12px;
+  padding: 12px 14px 12px 17px;
+}
+
+.floating-side-timer-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3.5px;
+  background-color: var(--ft-accent);
+  pointer-events: none;
+}
+
+.floating-side-timer-task-box {
+  background-color: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-7));
+  border: 1px solid light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-5));
+  border-radius: 8px;
+  padding: 8px 10px;
+  min-width: 0;
+  width: 100%;
+  overflow: hidden;
+  cursor: default;
+}
+
+.floating-side-timer-pill {
+  max-width: calc(100vw - 16px);
+  padding: 7px 14px;
+  cursor: pointer;
+}
+
+.floating-side-timer-pill:focus-visible {
+  outline: 2px solid var(--ft-accent);
+  outline-offset: 2px;
+}
+
+/* Flush-right docked pill (tr, br) */
+.floating-side-timer[data-anchor="tr"] .floating-side-timer-pill,
+.floating-side-timer[data-anchor="br"] .floating-side-timer-pill {
+  border-radius: 12px 0 0 12px;
+  border-right: none;
+  padding: 7px 11px 7px 14px;
+}
+
+.floating-side-timer[data-anchor="tr"] .floating-side-timer-pill::before,
+.floating-side-timer[data-anchor="br"] .floating-side-timer-pill::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background-color: var(--ft-accent);
+  pointer-events: none;
+}
+
+.floating-side-timer[data-anchor="tr"]:not(.is-dragging) .floating-side-timer-pill:hover,
+.floating-side-timer[data-anchor="br"]:not(.is-dragging) .floating-side-timer-pill:hover {
+  padding-right: 15px;
+  border-color: var(--ft-accent-border);
+  box-shadow:
+    light-dark(0 10px 26px rgba(15, 23, 42, 0.16), 0 12px 30px rgba(0, 0, 0, 0.56)),
+    light-dark(0 2px 6px rgba(15, 23, 42, 0.08), 0 2px 8px rgba(0, 0, 0, 0.34));
+}
+
+/* Flush-left docked pill (tl, bl) */
+.floating-side-timer[data-anchor="tl"] .floating-side-timer-pill,
+.floating-side-timer[data-anchor="bl"] .floating-side-timer-pill {
+  border-radius: 0 12px 12px 0;
+  border-left: none;
+  padding: 7px 14px 7px 11px;
+}
+
+.floating-side-timer[data-anchor="tl"] .floating-side-timer-pill::after,
+.floating-side-timer[data-anchor="bl"] .floating-side-timer-pill::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 3px 0 0 3px;
+  background-color: var(--ft-accent);
+  pointer-events: none;
+}
+
+.floating-side-timer[data-anchor="tl"]:not(.is-dragging) .floating-side-timer-pill:hover,
+.floating-side-timer[data-anchor="bl"]:not(.is-dragging) .floating-side-timer-pill:hover {
+  padding-left: 15px;
+  border-color: var(--ft-accent-border);
+  box-shadow:
+    light-dark(0 10px 26px rgba(15, 23, 42, 0.16), 0 12px 30px rgba(0, 0, 0, 0.56)),
+    light-dark(0 2px 6px rgba(15, 23, 42, 0.08), 0 2px 8px rgba(0, 0, 0, 0.34));
+}
+
+/* Center floating pills (tc, bc) — clean uniform rounded border without clipped left bar */
+.floating-side-timer[data-anchor="tc"] .floating-side-timer-pill,
+.floating-side-timer[data-anchor="bc"] .floating-side-timer-pill {
+  border-radius: 999px;
+  border: 1.5px solid var(--ft-accent-border);
+  padding: 7px 14px;
+}
+
+.floating-side-timer[data-anchor="tc"]:not(.is-dragging) .floating-side-timer-pill:hover {
+  transform: translateY(1px);
+  border-color: var(--ft-accent);
+}
+
+.floating-side-timer[data-anchor="bc"]:not(.is-dragging) .floating-side-timer-pill:hover {
+  transform: translateY(-1px);
+  border-color: var(--ft-accent);
+}
+
+.floating-side-timer-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--mantine-color-dimmed);
+  flex-shrink: 0;
+  transition: color 0.15s ease, transform 0.15s ease;
+}
+
+.floating-side-timer-pill:hover .floating-side-timer-chevron {
+  color: var(--mantine-color-text);
 }
 
 .floating-side-timer-handle {
@@ -188,14 +342,15 @@ html, body {
   align-items: center;
   justify-content: center;
   cursor: grab;
-  opacity: 0.65;
+  opacity: 0.6;
   color: var(--mantine-color-dimmed);
-  transition: opacity 0.15s ease, transform 0.15s ease;
+  flex-shrink: 0;
+  transition: opacity 0.15s ease, color 0.15s ease;
 }
 
 .floating-side-timer-handle:hover {
   opacity: 1;
-  transform: scale(1.1);
+  color: var(--mantine-color-text);
 }
 
 .floating-side-timer-handle:active {
@@ -209,9 +364,24 @@ html, body {
 
 .floating-side-timer.is-dragging .floating-side-timer-surface {
   transform: scale(1.03);
-  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.28), 0 3px 8px rgba(0, 0, 0, 0.16);
-  opacity: 0.96;
+  border-color: var(--ft-accent);
+  box-shadow:
+    light-dark(0 16px 36px rgba(15, 23, 42, 0.22), 0 18px 40px rgba(0, 0, 0, 0.62)),
+    0 0 0 2px var(--ft-accent-border);
+  opacity: 0.97;
   cursor: grabbing !important;
+}
+
+/* While dragging a collapsed tab in mid-air, show a complete rounded pill without flat cut edge */
+.floating-side-timer.is-dragging .floating-side-timer-pill {
+  border-radius: 999px;
+  border: 1.5px solid var(--ft-accent);
+  padding: 7px 14px;
+}
+
+.floating-side-timer.is-dragging .floating-side-timer-pill::before,
+.floating-side-timer.is-dragging .floating-side-timer-pill::after {
+  display: none;
 }
 
 .floating-side-timer.is-dragging .floating-side-timer-handle {
@@ -219,16 +389,25 @@ html, body {
 }
 
 .floating-timer-anchors-overlay {
+  --ft-dot-accent: var(--mantine-color-blue-filled);
+  --ft-dot-border: light-dark(rgba(34, 139, 230, 0.55), rgba(77, 171, 247, 0.6));
+  --ft-dot-bg: light-dark(rgba(255, 255, 255, 0.8), rgba(26, 27, 30, 0.78));
+  --ft-dot-active-bg: light-dark(rgba(34, 139, 230, 0.18), rgba(51, 154, 240, 0.26));
+  --ft-dot-glow: rgba(34, 139, 230, 0.42);
   position: fixed;
-  top: 0;
-  left: 0;
-  width: 100vw;
-  height: 100vh;
+  inset: 0;
   pointer-events: none;
   z-index: 175;
   opacity: 0;
   visibility: hidden;
-  transition: opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1), visibility 0.2s ease;
+  transition: opacity 0.18s cubic-bezier(0.4, 0, 0.2, 1), visibility 0.18s ease;
+}
+
+.floating-timer-anchors-overlay[data-state="paused"] {
+  --ft-dot-accent: var(--mantine-color-orange-filled);
+  --ft-dot-border: light-dark(rgba(253, 126, 20, 0.58), rgba(255, 169, 77, 0.62));
+  --ft-dot-active-bg: light-dark(rgba(253, 126, 20, 0.18), rgba(255, 146, 43, 0.26));
+  --ft-dot-glow: rgba(253, 126, 20, 0.42);
 }
 
 .floating-timer-anchors-overlay.visible {
@@ -238,39 +417,53 @@ html, body {
 
 .floating-timer-anchor-dot {
   position: absolute;
-  width: 36px;
-  height: 36px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
   transform: translate(-50%, -50%);
-  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1),
-              background-color 0.2s ease,
-              border-color 0.2s ease,
-              box-shadow 0.2s ease;
-  border: 2px dashed rgba(34, 139, 230, 0.5);
-  background-color: rgba(34, 139, 230, 0.08);
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1),
+              background-color 0.18s ease,
+              border-color 0.18s ease,
+              box-shadow 0.18s ease;
+  border: 2px dashed var(--ft-dot-border);
+  background-color: var(--ft-dot-bg);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  box-shadow: light-dark(0 2px 10px rgba(15, 23, 42, 0.1), 0 2px 12px rgba(0, 0, 0, 0.4));
 }
 
 .floating-timer-anchor-dot .dot-inner {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background-color: rgba(34, 139, 230, 0.6);
-  transition: transform 0.2s ease, background-color 0.2s ease;
+  background-color: var(--ft-dot-border);
+  transition: transform 0.18s ease, background-color 0.18s ease;
 }
 
 .floating-timer-anchor-dot.active {
-  transform: translate(-50%, -50%) scale(1.35);
-  border: 2px solid var(--mantine-color-blue-filled);
-  background-color: rgba(34, 139, 230, 0.24);
-  box-shadow: 0 0 16px rgba(34, 139, 230, 0.5), inset 0 0 6px rgba(34, 139, 230, 0.25);
+  transform: translate(-50%, -50%) scale(1.28);
+  border: 2px solid var(--ft-dot-accent);
+  background-color: var(--ft-dot-active-bg);
+  box-shadow: 0 0 18px var(--ft-dot-glow), inset 0 0 6px var(--ft-dot-active-bg);
 }
 
 .floating-timer-anchor-dot.active .dot-inner {
-  transform: scale(1.4);
-  background-color: var(--mantine-color-blue-filled);
+  transform: scale(1.35);
+  background-color: var(--ft-dot-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .floating-timer-dot-running {
+    animation: none;
+  }
+  .floating-side-timer-surface,
+  .floating-timer-anchors-overlay,
+  .floating-timer-anchor-dot {
+    transition: none;
+  }
 }
 
 .calendar-draggable-entry {

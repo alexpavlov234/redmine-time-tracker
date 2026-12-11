@@ -11,6 +11,7 @@ import {
   calculateBudgetStats,
   getLocalizedPeriodLabel,
 } from '../../../services/pmService';
+import { getStorageItem, setStorageItem } from '../../../services/appStorage';
 import type { TimeEntry } from '../../../types';
 import type {
   RedmineProjectFull,
@@ -61,10 +62,10 @@ export function useProjectManagerData() {
   // Selected budget threshold
   const [activeBudgetType, setActiveBudgetType] = useState<BudgetThresholdType>('contract');
   const [hourlyRate, setHourlyRate] = useState<number>(() => {
-    return parseFloat(localStorage.getItem('pm_global_hourly_rate') || '0') || 0;
+    return parseFloat(getStorageItem('pm_global_hourly_rate') || '0') || 0;
   });
   const [currency, setCurrency] = useState<string>(() => {
-    return localStorage.getItem('pm_global_currency') || 'EUR';
+    return getStorageItem('pm_global_currency') || 'EUR';
   });
 
   // Time entries & filters
@@ -153,11 +154,11 @@ export function useProjectManagerData() {
           const meta = extractBudgetMetadata(details);
           setBudgetMetadata(meta);
 
-          const savedRate = localStorage.getItem(`pm_rate_${activeProjectId}`);
+          const savedRate = getStorageItem(`pm_rate_${activeProjectId}`);
           if (savedRate !== null) {
             setHourlyRate(parseFloat(savedRate) || 0);
           } else {
-            setHourlyRate(parseFloat(localStorage.getItem('pm_global_hourly_rate') || '0') || 0);
+            setHourlyRate(parseFloat(getStorageItem('pm_global_hourly_rate') || '0') || 0);
           }
         })
         .catch(err => {
@@ -329,15 +330,15 @@ export function useProjectManagerData() {
   const updateHourlyRate = useCallback((rate: number) => {
     setHourlyRate(rate);
     if (selectedProjectId) {
-      localStorage.setItem(`pm_rate_${selectedProjectId}`, String(rate));
+      setStorageItem(`pm_rate_${selectedProjectId}`, String(rate));
     }
-    localStorage.setItem('pm_global_hourly_rate', String(rate));
+    setStorageItem('pm_global_hourly_rate', String(rate));
   }, [selectedProjectId]);
 
   // Set currency and persist
   const updateCurrency = useCallback((curr: string) => {
     setCurrency(curr);
-    localStorage.setItem('pm_global_currency', curr);
+    setStorageItem('pm_global_currency', curr);
   }, []);
 
   // Refetch everything for active project (bypasses cache) or reload projects list

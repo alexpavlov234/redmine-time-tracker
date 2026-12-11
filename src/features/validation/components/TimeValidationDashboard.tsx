@@ -36,6 +36,7 @@ import { useUser } from '../../../contexts/UserContext';
 import { useLanguage } from '../../../contexts/LanguageContext';
 import { useStagedEntries } from '../../../contexts/StagedEntriesContext';
 import { getAllUserTimeEntries } from '../../../services/redmine';
+import { getStorageItem, setStorageItem } from '../../../services/appStorage';
 import { getBulgarianHolidays, formatDateISO } from '../../../utils/bulgarianHolidays';
 import { formatDisplayDate, formatDisplayMonth, formatDisplayMonthYear } from '../../../utils/formatters';
 import { RedmineIssueLink } from '../../../components/common/RedmineIssueLink';
@@ -50,7 +51,7 @@ interface CustomHolidaysConfig {
 
 function loadCustomHolidays(): CustomHolidaysConfig {
   try {
-    const raw = localStorage.getItem(CUSTOM_HOLIDAYS_STORAGE_KEY);
+    const raw = getStorageItem(CUSTOM_HOLIDAYS_STORAGE_KEY);
     if (!raw) return { added: [], removed: [] };
     const parsed = JSON.parse(raw);
     return {
@@ -64,7 +65,7 @@ function loadCustomHolidays(): CustomHolidaysConfig {
 
 function saveCustomHolidays(config: CustomHolidaysConfig): void {
   try {
-    localStorage.setItem(CUSTOM_HOLIDAYS_STORAGE_KEY, JSON.stringify(config));
+    setStorageItem(CUSTOM_HOLIDAYS_STORAGE_KEY, JSON.stringify(config));
   } catch {
     // Ignore storage quota errors
   }

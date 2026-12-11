@@ -345,3 +345,91 @@ export function formatDisplayMonthYear(
 ): string {
   return `${formatDisplayMonth(date, language)} ${date.getFullYear()}`;
 }
+
+/// <summary>
+/// Parses a numeric or string hours input (supports decimal dot/comma and HH:MM strings) into positive finite hours.
+/// Returns null for empty, zero, negative, or invalid values.
+/// </summary>
+export function parseHoursInput(
+  input: number | string | null | undefined
+): number | null {
+  if (input === null || input === undefined) return null;
+
+  let num: number;
+  if (typeof input === 'number') {
+    num = input;
+  } else {
+    const trimmed = input.trim();
+    if (!trimmed) return null;
+
+    const hhmmMatch = /^(\d+):([0-5]\d)$/.exec(trimmed);
+    if (hhmmMatch) {
+      const hoursPart = parseInt(hhmmMatch[1], 10);
+      const minsPart = parseInt(hhmmMatch[2], 10);
+      num = hoursPart + minsPart / 60;
+    } else {
+      const normalized = trimmed.replace(',', '.');
+      if (!/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(normalized)) {
+        return null;
+      }
+      num = Number(normalized);
+    }
+  }
+
+  if (!Number.isFinite(num) || num <= 0) return null;
+  return num;
+}
+
+/// <summary>
+/// Formats a positive decimal hours value as a human-readable hours & minutes equivalent
+/// (e.g. 1.5 -> "= 1 ч 30 мин" in BG / "= 1h 30m" in EN; 0.25 -> "= 15 мин" / "= 15m").
+/// Uses rounded total minutes to prevent 60-minute rollover artifacts (e.g. 0.999 -> "= 1 ч").
+/// </summary>
+export function formatHoursEquivalent(
+  hours: number | string | null | undefined,
+  language: 'bg' | 'en' = 'bg'
+): string | null {
+  const num = parseHoursInput(hours);
+  if (num === null) return null;
+
+  const totalMinutes = Math.round(num * 60);
+  if (totalMinutes <= 0) {
+    return language === 'bg' ? '= < 1 мин' : '= < 1m';
+  }
+
+  const h = Math.floor(totalMinutes / 60);
+  const m = totalMinutes % 60;
+
+  if (language === 'bg') {
+    if (h > 0 && m > 0) return `= ${h} ч ${m} мин`;
+    if (h > 0) return `= ${h} ч`;
+    return `= ${m} мин`;
+  }
+
+  if (h > 0 && m > 0) return `= ${h}h ${m}m`;
+  if (h > 0) return `= ${h}h`;
+  return `= ${m}m`;
+}
+
+/// <summary>
+/// Formats elapsed seconds into decimal hours with human-readable hours & minutes equivalent
+/// (e.g. 5400 -> "= 1.50 ч (1 ч 30 мин)" in BG / "= 1.50h (1h 30m)" in EN).
+/// </summary>
+export function formatSecondsAsHoursEquivalent(
+  totalSeconds: number | null | undefined,
+  language: 'bg' | 'en' = 'bg'
+): string | null {
+  if (totalSeconds === null || totalSeconds === undefined || !Number.isFinite(totalSeconds) || totalSeconds <= 0) {
+    return null;
+  }
+
+  const decimalHours = totalSeconds / 3600;
+  const decimalStr = decimalHours.toFixed(2);
+  const hmRaw = formatHoursEquivalent(decimalHours, language);
+  const hmClean = hmRaw ? hmRaw.replace(/^=\s*/, '') : '';
+
+  if (language === 'bg') {
+    return hmClean ? `= ${decimalStr} ч (${hmClean})` : `= ${decimalStr} ч`;
+  }
+  return hmClean ? `= ${decimalStr}h (${hmClean})` : `= ${decimalStr}h`;
+}

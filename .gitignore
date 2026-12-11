@@ -27,3 +27,5 @@ dist-ssr
 server-config.json
 timer-state.json
 personal-tasks.json
+app-data.json
+app-data.json.tmp

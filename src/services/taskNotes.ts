@@ -4,6 +4,7 @@
  */
 
 import type { NoteItem } from '../types';
+import { getStorageItem, setStorageItem, removeStorageItem } from './appStorage';
 
 const STORAGE_KEY = 'redmine_notes_collection';
 const LEGACY_STORAGE_KEY = 'redmine_task_notes';
@@ -17,7 +18,7 @@ let cachedNotes: NoteItem[] | null = null;
 /// </summary>
 function migrateLegacyNotesIfNeeded(): NoteItem[] {
   try {
-    const rawLegacy = localStorage.getItem(LEGACY_STORAGE_KEY);
+    const rawLegacy = getStorageItem(LEGACY_STORAGE_KEY);
     if (!rawLegacy) return [];
 
     const legacyMap: Record<string, string> = JSON.parse(rawLegacy);
@@ -41,9 +42,9 @@ function migrateLegacyNotesIfNeeded(): NoteItem[] {
     });
 
     if (converted.length > 0) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(converted));
+      setStorageItem(STORAGE_KEY, JSON.stringify(converted));
       // Remove legacy key after successful migration to prevent repeated conversions
-      localStorage.removeItem(LEGACY_STORAGE_KEY);
+      removeStorageItem(LEGACY_STORAGE_KEY);
     }
     return converted;
   } catch (err) {
@@ -53,7 +54,7 @@ function migrateLegacyNotesIfNeeded(): NoteItem[] {
 }
 
 /// <summary>
-/// Retrieves all saved notes (both task-linked and general) from localStorage.
+/// Retrieves all saved notes (both task-linked and general) from app storage.
 /// </summary>
 /// <returns>Array of NoteItem items.</returns>
 export function getAllNotes(): NoteItem[] {
@@ -61,7 +62,7 @@ export function getAllNotes(): NoteItem[] {
     return cachedNotes;
   }
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = getStorageItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       cachedNotes = Array.isArray(parsed) ? parsed : [];
@@ -82,13 +83,13 @@ export function getAllNotes(): NoteItem[] {
 }
 
 /// <summary>
-/// Saves the full array of NoteItem items to localStorage and dispatches a change event.
+/// Saves the full array of NoteItem items to app storage and dispatches a change event.
 /// </summary>
 /// <param name="notes">Array of NoteItem items to persist.</param>
 export function saveAllNotes(notes: NoteItem[]): void {
   cachedNotes = notes;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(notes));
+    setStorageItem(STORAGE_KEY, JSON.stringify(notes));
     window.dispatchEvent(new CustomEvent(NOTES_UPDATED_EVENT));
   } catch (error) {
     console.error('Failed to persist notes:', error);

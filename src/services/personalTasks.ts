@@ -1,4 +1,5 @@
 import type { PersonalTask, PersonalTaskStickyNote, StickyNoteColor } from '../types';
+import { getStorageItem, setStorageItem } from './appStorage';
 
 const STORAGE_KEY = 'redmine_personal_tasks';
 const PERSONAL_TASKS_EVENT = 'redmine_personal_tasks_updated';
@@ -141,33 +142,33 @@ export function getLocalPersonalTasks(): PersonalTask[] {
     return cachedPersonalTasks;
   }
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = getStorageItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
         const { tasks, migrated } = migratePersonalTasks(parsed);
         cachedPersonalTasks = tasks;
         if (migrated) {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+          setStorageItem(STORAGE_KEY, JSON.stringify(tasks));
         }
         return tasks;
       }
     }
   } catch (error) {
-    console.error('Failed to read personal tasks from localStorage:', error);
+    console.error('Failed to read personal tasks from app storage:', error);
   }
   cachedPersonalTasks = [];
   return cachedPersonalTasks;
 }
 
 /// <summary>
-/// Persists personal tasks array to localStorage, notifies listeners, and syncs to proxy server.
+/// Persists personal tasks array to app storage, notifies listeners, and syncs to proxy server.
 /// </summary>
 /// <param name="tasks">Array of PersonalTask items to persist.</param>
 export async function savePersonalTasks(tasks: PersonalTask[]): Promise<void> {
   cachedPersonalTasks = tasks;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+    setStorageItem(STORAGE_KEY, JSON.stringify(tasks));
     window.dispatchEvent(new CustomEvent(PERSONAL_TASKS_EVENT));
   } catch (storageError) {
     console.error('Failed to save personal tasks locally:', storageError);
@@ -201,7 +202,7 @@ export async function syncPersonalTasks(): Promise<PersonalTask[]> {
 
         if (latestLocal.length === 0) {
           cachedPersonalTasks = serverTasks;
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(serverTasks));
+          setStorageItem(STORAGE_KEY, JSON.stringify(serverTasks));
           window.dispatchEvent(new CustomEvent(PERSONAL_TASKS_EVENT));
           if (serverMigrated) {
             await savePersonalTasks(serverTasks);

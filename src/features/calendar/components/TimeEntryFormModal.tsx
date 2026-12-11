@@ -11,12 +11,15 @@ import { usePresets } from '../../../hooks/usePresets';
 import { useActivitiesForProject } from '../../../hooks/useActivitiesForProject';
 import { createTimeEntry, updateTimeEntry, redmineApiRequest } from '../../../services/redmine';
 import { setLastActivityForTask } from '../../../services/taskActivity';
+import { getStorageItem } from '../../../services/appStorage';
 import type { TimeEntry, TimeLogPreset, StagedTimeEntry } from '../../../types';
 import { IconDeviceFloppy, IconSend, IconTrash, IconGitCommit } from '@tabler/icons-react';
 import { useCustomFields } from '../../../hooks/useCustomFields';
 import { SavePresetModal } from './SavePresetModal';
 import { ProjectTaskActivityFields } from '../../../components/common/ProjectTaskActivityFields';
 import { CustomFieldsSection } from '../../../components/common/CustomFieldsSection';
+import { HoursEquivalentHint } from '../../../components/common/HoursEquivalentHint';
+import { ActivityPhrasePicker } from '../../../components/common/ActivityPhrasePicker';
 import { cleanTaskId, formatCustomFieldsPayload, formatDisplayDateWithRelative } from '../../../utils/formatters';
 
 /// <summary>
@@ -83,7 +86,7 @@ export const TimeEntryFormModal: React.FC<TimeEntryFormModalProps> = ({
 
 
   const { customFields } = useCustomFields();
-  const billableFieldId = localStorage.getItem('billableFieldId');
+  const billableFieldId = getStorageItem('billableFieldId');
 
   const form = useForm({
     initialValues: {
@@ -170,6 +173,38 @@ export const TimeEntryFormModal: React.FC<TimeEntryFormModalProps> = ({
     return [];
   }, [editEntry, editStagedEntry, copyEntry, currentProjectId]);
 
+  const selectedActivityName = useMemo(() => {
+    const actId = form.values.activityId;
+    if (!actId) return '';
+    const fromProject = projectActivities.find(a => a.id.toString() === actId)?.name;
+    if (fromProject) return fromProject;
+    const fromExtra = additionalActivityOptions.find(o => o.value === actId)?.label;
+    if (fromExtra) return fromExtra;
+    if (editEntry?.activity?.id?.toString() === actId && editEntry.activity.name) {
+      return editEntry.activity.name;
+    }
+    if (editStagedEntry?.activityId?.toString() === actId && editStagedEntry.activityName) {
+      return editStagedEntry.activityName;
+    }
+    if (copyEntry?.activity?.id?.toString() === actId && copyEntry.activity.name) {
+      return copyEntry.activity.name;
+    }
+    const preset = presets.find(p => p.id === selectedPresetId);
+    if (preset?.activityId === actId && preset.activityName) {
+      return preset.activityName;
+    }
+    return '';
+  }, [
+    form.values.activityId,
+    projectActivities,
+    additionalActivityOptions,
+    editEntry,
+    editStagedEntry,
+    copyEntry,
+    presets,
+    selectedPresetId,
+  ]);
+
   const handleApplyPreset = (presetId: string | null, presetOverride?: TimeLogPreset | null) => {
     setSelectedPresetId(presetId);
     if (!presetId && !presetOverride) return;
@@ -183,7 +218,7 @@ export const TimeEntryFormModal: React.FC<TimeEntryFormModalProps> = ({
       if (preset.hours) form.setFieldValue('hours', preset.hours);
       if (preset.comments !== undefined) form.setFieldValue('comments', preset.comments);
       if (preset.isBillable !== undefined) {
-        const bId = localStorage.getItem('billableFieldId');
+        const bId = getStorageItem('billableFieldId');
         if (bId) {
           setCustomFieldValues(prev => ({
             ...prev,
@@ -319,7 +354,7 @@ export const TimeEntryFormModal: React.FC<TimeEntryFormModalProps> = ({
         setSelectedTaskSubject('');
 
         const initialValues: Record<number, string> = {};
-        const bId = localStorage.getItem('billableFieldId');
+        const bId = getStorageItem('billableFieldId');
         customFields.forEach(field => {
           if (field.id === Number(bId)) {
             initialValues[field.id] = '1';
@@ -349,7 +384,7 @@ export const TimeEntryFormModal: React.FC<TimeEntryFormModalProps> = ({
     if (!isOpen || isEditing || isEditingStaged || customFields.length === 0) return;
 
     setCustomFieldValues(prev => {
-      const bId = localStorage.getItem('billableFieldId');
+      const bId = getStorageItem('billableFieldId');
       const updated = { ...prev };
       let changed = false;
 
@@ -626,15 +661,17 @@ export const TimeEntryFormModal: React.FC<TimeEntryFormModalProps> = ({
 
                   {/* Side-by-side: Hours & Date */}
                   <Group align="flex-start" wrap="nowrap">
-                    <NumberInput
-                      label={t('hoursLabel')}
-                      withAsterisk
-                      min={0}
-                      decimalScale={2}
-                      step={0.5}
-                      w={120}
-                      {...form.getInputProps('hours')}
-                    />
+                    <Stack gap={2} w={145}>
+                      <NumberInput
+                        label={t('hoursLabel')}
+                        withAsterisk
+                        min={0}
+                        decimalScale={2}
+                        step={0.5}
+                        {...form.getInputProps('hours')}
+                      />
+                      <HoursEquivalentHint hours={form.values.hours} />
+                    </Stack>
                     <DatePickerInput
                       label={t('dateLabel')}
                       placeholder={t('dateLabel')}
@@ -668,6 +705,13 @@ export const TimeEntryFormModal: React.FC<TimeEntryFormModalProps> = ({
                       input: { flex: 1, height: '100%', minHeight: 120, resize: 'vertical' },
                     }}
                     {...form.getInputProps('comments')}
+                  />
+
+                  <ActivityPhrasePicker
+                    activityName={selectedActivityName}
+                    currentComment={form.values.comments}
+                    onChangeComment={(next) => form.setFieldValue('comments', next)}
+                    disabled={isSubmitting}
                   />
 
                   <CustomFieldsSection

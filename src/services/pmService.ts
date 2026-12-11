@@ -1,4 +1,5 @@
 import { redmineApiRequest, getIssues } from './redmine';
+import { getStorageItem } from './appStorage';
 import { formatDisplayDate } from '../utils/formatters';
 import type { TimeEntry } from '../types';
 import type {
@@ -33,7 +34,8 @@ export function isEntryBillable(entry: TimeEntry): boolean {
   if (!entry.custom_fields || entry.custom_fields.length === 0) {
     return true;
   }
-  const storedId = typeof localStorage !== 'undefined' ? Number(localStorage.getItem('billableFieldId')) : NaN;
+  const rawStoredId = getStorageItem('billableFieldId');
+  const storedId = rawStoredId ? Number(rawStoredId) : NaN;
   const billableField = entry.custom_fields.find(
     cf =>
       cf.name?.toLowerCase().includes('billable') ||

@@ -1,11 +1,12 @@
 import { useState, useCallback, useEffect } from 'react';
 import type { TimeLogPreset } from '../types';
+import { getStorageItem, setStorageItem } from '../services/appStorage';
 
 const STORAGE_KEY = 'timeLogPresets';
 const PRESETS_UPDATED_EVENT = 'timeLogPresetsUpdated';
 
 function loadFromStorage(): TimeLogPreset[] {
-  const raw = localStorage.getItem(STORAGE_KEY);
+  const raw = getStorageItem(STORAGE_KEY);
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw);
@@ -16,7 +17,7 @@ function loadFromStorage(): TimeLogPreset[] {
 }
 
 function persistToStorage(presets: TimeLogPreset[]) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(presets));
+  setStorageItem(STORAGE_KEY, JSON.stringify(presets));
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new Event(PRESETS_UPDATED_EVENT));
   }

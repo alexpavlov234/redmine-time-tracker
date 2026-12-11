@@ -4,6 +4,7 @@ import { clearPmCaches } from '../services/pmService';
 import { clearTaskActivityCache } from '../services/taskActivity';
 import { clearProjectTasksCache } from '../hooks/useTasksForProject';
 import { clearCalendarMonthCache } from '../features/calendar/hooks/useCalendarEntries';
+import { getStorageItem, setStorageItem, removeStorageItem } from '../services/appStorage';
 
 function clearAllRedmineDataCaches(): void {
   clearRedmineCaches();
@@ -12,8 +13,8 @@ function clearAllRedmineDataCaches(): void {
   clearProjectTasksCache();
   clearCalendarMonthCache();
   try {
-    localStorage.removeItem('redmine_custom_fields_cache');
-    localStorage.removeItem('billableFieldId');
+    removeStorageItem('redmine_custom_fields_cache');
+    removeStorageItem('billableFieldId');
   } catch {
     // ignore storage errors
   }
@@ -36,19 +37,19 @@ interface SettingsContextProps {
 const SettingsContext = createContext<SettingsContextProps | undefined>(undefined);
 
 export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [apiKey, setApiKeyState] = useState<string>(() => localStorage.getItem('redmineApiKey') || '');
-  const [redmineUrl, setRedmineUrlState] = useState<string>(() => localStorage.getItem('redmineUrl') || '');
+  const [apiKey, setApiKeyState] = useState<string>(() => getStorageItem('redmineApiKey') || '');
+  const [redmineUrl, setRedmineUrlState] = useState<string>(() => getStorageItem('redmineUrl') || '');
   const [usePerformedTasksList, setUsePerformedTasksListState] = useState<boolean>(
-    () => localStorage.getItem('usePerformedTasksList') !== 'false'
+    () => getStorageItem('usePerformedTasksList') !== 'false'
   );
   const [promptStatusOnStart, setPromptStatusOnStartState] = useState<boolean>(
-    () => localStorage.getItem('promptStatusOnStart') !== 'false'
+    () => getStorageItem('promptStatusOnStart') !== 'false'
   );
   const [settingsVersion, setSettingsVersion] = useState(0);
 
   const setApiKey = useCallback((key: string) => {
-    const prev = localStorage.getItem('redmineApiKey') || '';
-    localStorage.setItem('redmineApiKey', key);
+    const prev = getStorageItem('redmineApiKey') || '';
+    setStorageItem('redmineApiKey', key);
     setApiKeyState(key);
     if (prev !== key) {
       clearAllRedmineDataCaches();
@@ -62,8 +63,8 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       normalized = `https://${normalized}`;
     }
     normalized = normalized.replace(/\/$/, '');
-    const prev = localStorage.getItem('redmineUrl') || '';
-    localStorage.setItem('redmineUrl', normalized);
+    const prev = getStorageItem('redmineUrl') || '';
+    setStorageItem('redmineUrl', normalized);
     setRedmineUrlState(normalized);
     if (prev !== normalized) {
       clearAllRedmineDataCaches();
@@ -72,12 +73,12 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   const setUsePerformedTasksList = useCallback((enabled: boolean) => {
-    localStorage.setItem('usePerformedTasksList', enabled ? 'true' : 'false');
+    setStorageItem('usePerformedTasksList', enabled ? 'true' : 'false');
     setUsePerformedTasksListState(enabled);
   }, []);
 
   const setPromptStatusOnStart = useCallback((enabled: boolean) => {
-    localStorage.setItem('promptStatusOnStart', enabled ? 'true' : 'false');
+    setStorageItem('promptStatusOnStart', enabled ? 'true' : 'false');
     setPromptStatusOnStartState(enabled);
   }, []);
 

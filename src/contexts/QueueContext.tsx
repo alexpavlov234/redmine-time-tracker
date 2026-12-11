@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
 import type { Todo } from '../types';
+import { getStorageItem, setStorageItem, removeStorageItem } from '../services/appStorage';
 
 /// <summary>
 /// Context contract for managing queued tasks and active timer synchronization.
@@ -28,7 +29,7 @@ const PROXY_TIMER_ENDPOINT = IS_DEV ? 'http://localhost:3000/timer' : '/timer';
 /// </summary>
 /// <returns>Array of parsed Todo objects.</returns>
 function loadTodosFromStorage(): Todo[] {
-  const raw = localStorage.getItem(STORAGE_KEY);
+  const raw = getStorageItem(STORAGE_KEY);
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw);
@@ -56,7 +57,7 @@ function loadTodosFromStorage(): Todo[] {
 /// </summary>
 /// <returns>Active todo ID or null.</returns>
 function loadActiveTodoIdFromStorage(): number | null {
-  const raw = localStorage.getItem(ACTIVE_TODO_KEY);
+  const raw = getStorageItem(ACTIVE_TODO_KEY);
   if (!raw) return null;
   return parseInt(raw, 10) || null;
 }
@@ -103,7 +104,7 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // Persist todos whenever they change
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(todos));
+    setStorageItem(STORAGE_KEY, JSON.stringify(todos));
   }, [todos]);
 
   // Synchronize state with proxy timer server
@@ -167,7 +168,7 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                 })
               );
               setActiveTodoIdState(targetTodo.id);
-              localStorage.setItem(ACTIVE_TODO_KEY, String(targetTodo.id));
+              setStorageItem(ACTIVE_TODO_KEY, String(targetTodo.id));
             } else {
               const newId = Date.now();
               const newTodo: Todo = {
@@ -202,7 +203,7 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                 newTodo,
               ]);
               setActiveTodoIdState(newId);
-              localStorage.setItem(ACTIVE_TODO_KEY, String(newId));
+              setStorageItem(ACTIVE_TODO_KEY, String(newId));
             }
           }
         }
@@ -243,7 +244,7 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
             setTodos((prev) => prev.map((t) => (t.id === targetTodo.id ? syncedTodo : t)));
             setActiveTodoIdState(targetTodo.id);
-            localStorage.setItem(ACTIVE_TODO_KEY, String(targetTodo.id));
+            setStorageItem(ACTIVE_TODO_KEY, String(targetTodo.id));
           } else if ((serverTimer.elapsedMs || 0) > 0 || serverTimer.lastNote) {
             const newId = Date.now();
             const newTodo: Todo = {
@@ -270,7 +271,7 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
             setTodos((prev) => [...prev, newTodo]);
             setActiveTodoIdState(newId);
-            localStorage.setItem(ACTIVE_TODO_KEY, String(newId));
+            setStorageItem(ACTIVE_TODO_KEY, String(newId));
           }
         } else if (
           !serverTimer.isRunning &&
@@ -369,9 +370,9 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     lastLocalMutationAtRef.current = Date.now();
     setActiveTodoIdState(id);
     if (id === null) {
-      localStorage.removeItem(ACTIVE_TODO_KEY);
+      removeStorageItem(ACTIVE_TODO_KEY);
     } else {
-      localStorage.setItem(ACTIVE_TODO_KEY, String(id));
+      setStorageItem(ACTIVE_TODO_KEY, String(id));
     }
   }, []);
 
@@ -394,7 +395,7 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setTodos((prev) => prev.filter((t) => t.id !== id));
     setActiveTodoIdState((prevActive) => {
       if (prevActive === id) {
-        localStorage.removeItem(ACTIVE_TODO_KEY);
+        removeStorageItem(ACTIVE_TODO_KEY);
         return null;
       }
       return prevActive;

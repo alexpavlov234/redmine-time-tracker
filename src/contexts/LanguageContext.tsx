@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useCallback, useEffect } fr
 import 'dayjs/locale/bg';
 import { DatesProvider } from '@mantine/dates';
 import { translations, type AppLanguage, type TranslationKey } from '../i18n/translations';
+import { getStorageItem, setStorageItem } from '../services/appStorage';
 
 /// <summary>
 /// Context contract for bilingual UI localization (Bulgarian & English).
@@ -26,19 +27,19 @@ const LanguageContext = createContext<LanguageContextProps | undefined>(undefine
 /// </summary>
 export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [language, setLanguageState] = useState<AppLanguage>(() => {
-    const saved = localStorage.getItem(STORAGE_KEY);
+    const saved = getStorageItem(STORAGE_KEY);
     return saved === 'en' || saved === 'bg' ? saved : 'bg';
   });
 
   const setLanguage = useCallback((lang: AppLanguage) => {
-    localStorage.setItem(STORAGE_KEY, lang);
+    setStorageItem(STORAGE_KEY, lang);
     setLanguageState(lang);
   }, []);
 
   const toggleLanguage = useCallback(() => {
     setLanguageState((prev) => {
       const next: AppLanguage = prev === 'bg' ? 'en' : 'bg';
-      localStorage.setItem(STORAGE_KEY, next);
+      setStorageItem(STORAGE_KEY, next);
       return next;
     });
   }, []);

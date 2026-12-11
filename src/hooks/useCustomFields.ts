@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import type { CustomField } from '../types';
 import { getTimeEntryCustomFields } from '../services/redmine';
+import { getStorageItem, setStorageItem, removeStorageItem } from '../services/appStorage';
 
 /**
  * Hook to fetch and cache time entry custom fields.
@@ -31,7 +32,7 @@ function enrichCustomFields(rawFields: CustomField[]): CustomField[] {
     return f;
   });
 
-  let billableId = localStorage.getItem('billableFieldId');
+  let billableId = getStorageItem('billableFieldId');
   if (!billableId && enriched.length > 0) {
     const detected = enriched.find(f =>
       (f.name || '').toLowerCase().includes('billable') ||
@@ -39,7 +40,7 @@ function enrichCustomFields(rawFields: CustomField[]): CustomField[] {
     );
     if (detected) {
       billableId = detected.id.toString();
-      localStorage.setItem('billableFieldId', billableId);
+      setStorageItem('billableFieldId', billableId);
     }
   }
 
@@ -68,7 +69,7 @@ export const useCustomFields = () => {
 
     const fetchFields = async () => {
       // 1. Try to load from cache first for immediate UI
-      const cached = localStorage.getItem(CACHE_KEY);
+      const cached = getStorageItem(CACHE_KEY);
       let cachedFields: CustomField[] = [];
       let cacheValid = false;
       if (cached) {
@@ -85,7 +86,7 @@ export const useCustomFields = () => {
             }
           }
         } catch {
-          localStorage.removeItem(CACHE_KEY);
+          removeStorageItem(CACHE_KEY);
         }
       }
 
@@ -105,7 +106,7 @@ export const useCustomFields = () => {
 
         if (fetchedFields.length > 0) {
           try {
-            localStorage.setItem(CACHE_KEY, JSON.stringify({
+            setStorageItem(CACHE_KEY, JSON.stringify({
               fields: finalFields,
               timestamp: Date.now(),
             }));

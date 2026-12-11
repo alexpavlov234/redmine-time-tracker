@@ -1,4 +1,5 @@
 import { redmineApiRequest } from './redmine';
+import { getStorageItem, setStorageItem, removeStorageItem } from './appStorage';
 
 // In-memory cache for fast lookup during the current session
 const taskActivityCache = new Map<string, string>();
@@ -15,9 +16,9 @@ export async function getLastUserActivity(): Promise<string | null> {
     return cachedUserLastActivity;
   }
 
-  // 2. Check localStorage
+  // 2. Check app storage
   try {
-    const localVal = localStorage.getItem('last_user_activity');
+    const localVal = getStorageItem('last_user_activity');
     if (localVal) {
       cachedUserLastActivity = localVal;
       return localVal;
@@ -52,7 +53,7 @@ export function setLastUserActivity(activityId: number | string): void {
 
   cachedUserLastActivity = cleanActId;
   try {
-    localStorage.setItem('last_user_activity', cleanActId);
+    setStorageItem('last_user_activity', cleanActId);
   } catch {
     // ignore storage errors
   }
@@ -65,7 +66,7 @@ export function clearTaskActivityCache(): void {
   taskActivityCache.clear();
   cachedUserLastActivity = null;
   try {
-    localStorage.removeItem('last_user_activity');
+    removeStorageItem('last_user_activity');
   } catch {
     // ignore storage errors
   }
@@ -111,9 +112,9 @@ export async function getLastActivityForTask(
     return isAllowed(userGeneralActivity) ? userGeneralActivity : null;
   }
 
-  // 2. Check localStorage for this task
+  // 2. Check app storage for this task
   try {
-    const localVal = localStorage.getItem(`last_activity_${cleanId}`);
+    const localVal = getStorageItem(`last_activity_${cleanId}`);
     if (localVal) {
       taskActivityCache.set(cleanId, localVal);
       if (isAllowed(localVal)) return localVal;
@@ -189,7 +190,7 @@ export function setLastActivityForTask(taskId: number | string, activityId: numb
   if (cleanTaskId) {
     taskActivityCache.set(cleanTaskId, cleanActId);
     try {
-      localStorage.setItem(`last_activity_${cleanTaskId}`, cleanActId);
+      setStorageItem(`last_activity_${cleanTaskId}`, cleanActId);
     } catch {
       // ignore storage errors
     }

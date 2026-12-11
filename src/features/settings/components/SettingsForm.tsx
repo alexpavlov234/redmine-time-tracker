@@ -5,6 +5,8 @@ import { useLanguage } from '../../../contexts/LanguageContext';
 import type { AppLanguage } from '../../../i18n/translations';
 import { IconDeviceFloppy, IconLink, IconLanguage } from '@tabler/icons-react';
 import { getCurrentUser, detectBillableField } from '../../../services/redmine';
+import { ActivityPhrasesSettings } from './ActivityPhrasesSettings';
+import { DataStorageSettings } from './DataStorageSettings';
 
 /// <summary>
 /// Redmine configuration and application preferences form with bilingual language selector.
@@ -142,6 +144,9 @@ export const SettingsForm: React.FC = () => {
           </Group>
         </Stack>
       </Card>
+
+      <ActivityPhrasesSettings />
+      <DataStorageSettings />
     </Stack>
   );
 };

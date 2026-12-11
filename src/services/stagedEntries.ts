@@ -1,6 +1,7 @@
 import type { StagedTimeEntry } from '../types';
 import { createTimeEntry, redmineApiRequest } from './redmine';
 import { setLastActivityForTask } from './taskActivity';
+import { getStorageItem, setStorageItem } from './appStorage';
 
 const STORAGE_KEY = 'redmine_staged_time_entries';
 
@@ -9,7 +10,7 @@ const STORAGE_KEY = 'redmine_staged_time_entries';
 /// </summary>
 export function loadStagedEntries(): StagedTimeEntry[] {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = getStorageItem(STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -20,11 +21,11 @@ export function loadStagedEntries(): StagedTimeEntry[] {
 }
 
 /// <summary>
-/// Persists staged time entries to localStorage.
+/// Persists staged time entries to app storage.
 /// </summary>
 export function saveStagedEntries(entries: StagedTimeEntry[]): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+    setStorageItem(STORAGE_KEY, JSON.stringify(entries));
   } catch (err) {
     console.error('Failed to save staged time entries:', err);
   }
