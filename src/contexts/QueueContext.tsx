@@ -63,12 +63,10 @@ function loadActiveTodoIdFromStorage(): number | null {
 }
 
 /// <summary>
-/// Builds a serialized broadcast payload for a given active Todo item.
+/// Builds a broadcast payload object for a given active Todo item.
 /// </summary>
-/// <param name="currentActive">The currently active Todo item, if any.</param>
-/// <returns>Serialized JSON string.</returns>
-function buildSyncPayload(currentActive: Todo | undefined): string {
-  return JSON.stringify({
+function buildSyncPayloadData(currentActive: Todo | undefined) {
+  return {
     isRunning: currentActive ? Boolean(currentActive.isRunning) : false,
     issueId: currentActive?.taskId || null,
     issueSubject: currentActive?.taskSubject || '',
@@ -77,7 +75,38 @@ function buildSyncPayload(currentActive: Todo | undefined): string {
     activityName: currentActive?.activityName || '',
     startTime: currentActive?.startTime || null,
     elapsedMs: currentActive?.elapsedMs || 0,
-  });
+  };
+}
+
+/// <summary>
+/// Builds a serialized broadcast payload for a given active Todo item.
+/// </summary>
+/// <param name="currentActive">The currently active Todo item, if any.</param>
+/// <returns>Serialized JSON string.</returns>
+function buildSyncPayload(currentActive: Todo | undefined): string {
+  return JSON.stringify(buildSyncPayloadData(currentActive));
+}
+
+/// <summary>
+/// Posts a local timer state update to the browser extension bridge script on the page.
+/// </summary>
+function postBridgeSync(payloadObj: Record<string, unknown>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.postMessage(
+      {
+        source: 'rtt-web-app',
+        type: 'TIMER_STATE_UPDATED',
+        timer: {
+          ...payloadObj,
+          lastUpdated: Date.now(),
+        },
+      },
+      window.location.origin
+    );
+  } catch {
+    // Ignore postMessage errors
+  }
 }
 
 /// <summary>
@@ -107,8 +136,348 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setStorageItem(STORAGE_KEY, JSON.stringify(todos));
   }, [todos]);
 
-  // Synchronize state with proxy timer server
+  const syncLocalToProxy = useCallback((currentActive: Todo | undefined, serialized: string) => {
+    const payloadObj = buildSyncPayloadData(currentActive);
+    postBridgeSync(payloadObj);
+
+    fetch(`${PROXY_TIMER_ENDPOINT}/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: serialized,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const ts = data?.timer?.lastUpdated;
+        if (typeof ts === 'number' && ts > lastServerUpdatedRef.current) {
+          lastServerUpdatedRef.current = ts;
+        }
+      })
+      .catch(() => {
+        // Proxy server might be offline; fail silently
+      });
+  }, []);
+
+  // Synchronize state with proxy timer server and instant extension bridge events
   useEffect(() => {
+    const mapServerActivities = (rawActivities: unknown) =>
+      Array.isArray(rawActivities)
+        ? rawActivities.map((a: Record<string, unknown>) => ({
+            text: typeof a.text === 'string' ? a.text : '',
+            timestamp: a.timestamp ? new Date(a.timestamp as number | string) : new Date(),
+            durationSeconds: typeof a.durationSeconds === 'number' ? a.durationSeconds : undefined,
+          }))
+        : [];
+
+    const pauseOtherRunningTodos = (list: Todo[], keepId: number): Todo[] => {
+      const now = Date.now();
+      return list.map((t) => {
+        if (t.id !== keepId && t.isRunning) {
+          const sessionMs = t.startTime ? Math.max(0, now - t.startTime) : 0;
+          return { ...t, isRunning: false, startTime: null, elapsedMs: (t.elapsedMs || 0) + sessionMs };
+        }
+        return t;
+      });
+    };
+
+    const appendStopNote = (
+      existingActivities: Todo['activities'],
+      serverTimer: Record<string, unknown>
+    ): NonNullable<Todo['activities']> => {
+      const updated = [...(existingActivities || [])];
+      if (serverTimer.lastNote && typeof serverTimer.lastNote === 'string') {
+        const lastUpdatedTs = typeof serverTimer.lastUpdated === 'number' ? serverTimer.lastUpdated : 0;
+        const alreadyPresent = updated.some(
+          (a) =>
+            a.text === serverTimer.lastNote &&
+            Math.abs(new Date(a.timestamp).getTime() - lastUpdatedTs) < 15000
+        );
+        if (!alreadyPresent) {
+          updated.push({
+            text: serverTimer.lastNote,
+            timestamp: new Date(lastUpdatedTs || Date.now()),
+            durationSeconds: Math.floor((Number(serverTimer.elapsedMs) || 0) / 1000),
+          });
+        }
+      }
+      return updated;
+    };
+
+    const applyServerTimerState = (
+      serverTimer: Record<string, unknown>,
+      options: { fromExtensionEvent?: boolean; pollStartedAt?: number } = {}
+    ) => {
+      const { fromExtensionEvent = false, pollStartedAt } = options;
+      if (!fromExtensionEvent && pollStartedAt !== undefined && pollStartedAt < lastLocalMutationAtRef.current) {
+        return;
+      }
+
+      const serverLastUpdated = typeof serverTimer.lastUpdated === 'number' ? serverTimer.lastUpdated : 0;
+      if (
+        hasInitialSyncCompletedRef.current &&
+        !fromExtensionEvent &&
+        serverLastUpdated > 0 &&
+        serverLastUpdated <= lastServerUpdatedRef.current
+      ) {
+        return;
+      }
+
+      const { todos: currentTodos, activeTodoId: currentActiveTodoId } = stateRef.current;
+      const currentActive = currentTodos.find((t) => t.id === currentActiveTodoId);
+      const serverIsRunning = Boolean(serverTimer.isRunning);
+      const serverIssueId =
+        serverTimer.issueId !== null && serverTimer.issueId !== undefined && String(serverTimer.issueId).trim() !== ''
+          ? String(serverTimer.issueId).trim()
+          : '';
+      const serverElapsedMs = typeof serverTimer.elapsedMs === 'number' ? Math.max(0, serverTimer.elapsedMs) : 0;
+      const serverSubject = typeof serverTimer.issueSubject === 'string' ? serverTimer.issueSubject : '';
+      const serverProject = typeof serverTimer.projectName === 'string' ? serverTimer.projectName : '';
+      const serverStartTime = typeof serverTimer.startTime === 'number' ? serverTimer.startTime : Date.now();
+      const serverLastNote = typeof serverTimer.lastNote === 'string' ? serverTimer.lastNote : '';
+
+      // Case 1: Server timer is RUNNING WITH an issueId
+      if (serverIsRunning && serverIssueId) {
+        const sameIssue = Boolean(currentActive && String(currentActive.taskId) === serverIssueId);
+
+        if (!sameIssue || !currentActive?.isRunning || fromExtensionEvent) {
+          lastServerUpdatedRef.current = Math.max(lastServerUpdatedRef.current, serverLastUpdated);
+
+          const existingIndex = currentTodos.findIndex((t) => String(t.taskId) === serverIssueId);
+          if (existingIndex >= 0) {
+            const targetTodo = currentTodos[existingIndex];
+            const syncedTodo: Todo = {
+              ...targetTodo,
+              isRunning: true,
+              startTime: serverStartTime,
+              elapsedMs: Math.max(targetTodo.elapsedMs || 0, serverElapsedMs),
+              taskSubject: serverSubject || targetTodo.taskSubject,
+              projectName: serverProject || targetTodo.projectName,
+            };
+            lastBroadcastRef.current = buildSyncPayload(syncedTodo);
+
+            setTodos((prev) =>
+              pauseOtherRunningTodos(
+                prev.map((t) => (t.id === targetTodo.id ? syncedTodo : t)),
+                targetTodo.id
+              )
+            );
+            setActiveTodoIdState(targetTodo.id);
+            setStorageItem(ACTIVE_TODO_KEY, String(targetTodo.id));
+          } else {
+            const newId = Date.now();
+            const newTodo: Todo = {
+              id: newId,
+              taskId: serverIssueId,
+              taskSubject: serverSubject || `Task #${serverIssueId}`,
+              projectId: '',
+              projectName: serverProject || 'Redmine Task',
+              note: '',
+              elapsedMs: serverElapsedMs,
+              startTime: serverStartTime || newId,
+              isRunning: true,
+              activities: mapServerActivities(serverTimer.activities),
+            };
+            lastBroadcastRef.current = buildSyncPayload(newTodo);
+
+            setTodos((prev) => [...pauseOtherRunningTodos(prev, newId), newTodo]);
+            setActiveTodoIdState(newId);
+            setStorageItem(ACTIVE_TODO_KEY, String(newId));
+          }
+        }
+      }
+      // Case 2: Server timer is RUNNING WITHOUT an issueId (task-less timer started/resumed from extension)
+      else if (serverIsRunning && !serverIssueId) {
+        const isCurrentTasklessRunning = Boolean(currentActive && !currentActive.taskId && currentActive.isRunning);
+        if (!isCurrentTasklessRunning) {
+          lastServerUpdatedRef.current = Math.max(lastServerUpdatedRef.current, serverLastUpdated);
+
+          let targetTodo: Todo | undefined;
+          if (currentActive && !currentActive.taskId) {
+            targetTodo = currentActive;
+          } else if (serverElapsedMs > 0) {
+            targetTodo = [...currentTodos].reverse().find((t) => !t.taskId);
+          }
+
+          if (targetTodo) {
+            const syncedTodo: Todo = {
+              ...targetTodo,
+              isRunning: true,
+              startTime: serverStartTime,
+              elapsedMs: Math.max(targetTodo.elapsedMs || 0, serverElapsedMs),
+              taskSubject: serverSubject || targetTodo.taskSubject || 'Работа без задача',
+              projectName: serverProject || targetTodo.projectName || 'Обща дейност',
+            };
+            lastBroadcastRef.current = buildSyncPayload(syncedTodo);
+
+            setTodos((prev) =>
+              pauseOtherRunningTodos(
+                prev.map((t) => (t.id === targetTodo!.id ? syncedTodo : t)),
+                targetTodo!.id
+              )
+            );
+            setActiveTodoIdState(targetTodo.id);
+            setStorageItem(ACTIVE_TODO_KEY, String(targetTodo.id));
+          } else {
+            const newId = Date.now();
+            const newTodo: Todo = {
+              id: newId,
+              taskId: '',
+              taskSubject: serverSubject || 'Работа без задача',
+              projectId: '',
+              projectName: serverProject || 'Обща дейност',
+              note: '',
+              elapsedMs: serverElapsedMs,
+              startTime: serverStartTime || newId,
+              isRunning: true,
+              activities: mapServerActivities(serverTimer.activities),
+            };
+            lastBroadcastRef.current = buildSyncPayload(newTodo);
+
+            setTodos((prev) => [...pauseOtherRunningTodos(prev, newId), newTodo]);
+            setActiveTodoIdState(newId);
+            setStorageItem(ACTIVE_TODO_KEY, String(newId));
+          }
+        }
+      }
+      // Case 3: Server timer is STOPPED/PAUSED WITH an issueId
+      else if (
+        !serverIsRunning &&
+        serverIssueId &&
+        ((currentActive && currentActive.isRunning && String(currentActive.taskId) === serverIssueId) ||
+          ((fromExtensionEvent || serverLastUpdated > lastServerUpdatedRef.current) &&
+            (serverElapsedMs > 0 || Boolean(serverLastNote))))
+      ) {
+        lastServerUpdatedRef.current = Math.max(lastServerUpdatedRef.current, serverLastUpdated);
+
+        const existingIndex = currentTodos.findIndex((t) => String(t.taskId) === serverIssueId);
+        if (existingIndex >= 0) {
+          const targetTodo = currentTodos[existingIndex];
+          const updatedActivities = appendStopNote(targetTodo.activities, serverTimer);
+          const nextElapsed = typeof serverTimer.elapsedMs === 'number' ? serverElapsedMs : targetTodo.elapsedMs;
+
+          const syncedTodo: Todo = {
+            ...targetTodo,
+            isRunning: false,
+            startTime: null,
+            elapsedMs: nextElapsed,
+            activities: updatedActivities,
+          };
+          lastBroadcastRef.current = buildSyncPayload(syncedTodo);
+
+          setTodos((prev) => prev.map((t) => (t.id === targetTodo.id ? syncedTodo : t)));
+          setActiveTodoIdState(targetTodo.id);
+          setStorageItem(ACTIVE_TODO_KEY, String(targetTodo.id));
+        } else if (serverElapsedMs > 0 || serverLastNote) {
+          const newId = Date.now();
+          const newTodo: Todo = {
+            id: newId,
+            taskId: serverIssueId,
+            taskSubject: serverSubject || `Task #${serverIssueId}`,
+            projectId: '',
+            projectName: serverProject || 'Redmine Task',
+            note: serverLastNote,
+            elapsedMs: serverElapsedMs,
+            startTime: null,
+            isRunning: false,
+            activities: serverLastNote
+              ? [
+                  {
+                    text: serverLastNote,
+                    timestamp: new Date(serverLastUpdated || newId),
+                    durationSeconds: Math.floor(serverElapsedMs / 1000),
+                  },
+                ]
+              : [],
+          };
+          lastBroadcastRef.current = buildSyncPayload(newTodo);
+
+          setTodos((prev) => [...prev, newTodo]);
+          setActiveTodoIdState(newId);
+          setStorageItem(ACTIVE_TODO_KEY, String(newId));
+        }
+      }
+      // Case 4: Server timer is STOPPED/PAUSED WITHOUT an issueId (task-less timer)
+      else if (
+        !serverIsRunning &&
+        !serverIssueId &&
+        ((currentActive && !currentActive.taskId && currentActive.isRunning) ||
+          ((fromExtensionEvent || !hasInitialSyncCompletedRef.current || serverLastUpdated > lastServerUpdatedRef.current) &&
+            (serverElapsedMs > 0 || Boolean(serverLastNote))))
+      ) {
+        lastServerUpdatedRef.current = Math.max(lastServerUpdatedRef.current, serverLastUpdated);
+
+        const targetTodo =
+          currentActive && !currentActive.taskId
+            ? currentActive
+            : [...currentTodos].reverse().find((t) => !t.taskId);
+
+        if (targetTodo) {
+          const nextElapsed = typeof serverTimer.elapsedMs === 'number' ? serverElapsedMs : targetTodo.elapsedMs;
+          const updatedActivities = appendStopNote(targetTodo.activities, serverTimer);
+          const alreadyMatches =
+            !targetTodo.isRunning &&
+            targetTodo.elapsedMs === nextElapsed &&
+            updatedActivities.length === (targetTodo.activities?.length || 0) &&
+            currentActiveTodoId === targetTodo.id;
+
+          if (alreadyMatches) {
+            lastBroadcastRef.current = buildSyncPayload(targetTodo);
+          } else {
+            const syncedTodo: Todo = {
+              ...targetTodo,
+              isRunning: false,
+              startTime: null,
+              elapsedMs: nextElapsed,
+              activities: updatedActivities,
+            };
+            lastBroadcastRef.current = buildSyncPayload(syncedTodo);
+
+            setTodos((prev) => prev.map((t) => (t.id === targetTodo.id ? syncedTodo : t)));
+            setActiveTodoIdState(targetTodo.id);
+            setStorageItem(ACTIVE_TODO_KEY, String(targetTodo.id));
+          }
+        } else if (serverElapsedMs > 0 || serverLastNote) {
+          const newId = Date.now();
+          const newTodo: Todo = {
+            id: newId,
+            taskId: '',
+            taskSubject: serverSubject || 'Работа без задача',
+            projectId: '',
+            projectName: serverProject || 'Обща дейност',
+            note: serverLastNote,
+            elapsedMs: serverElapsedMs,
+            startTime: null,
+            isRunning: false,
+            activities: serverLastNote
+              ? [
+                  {
+                    text: serverLastNote,
+                    timestamp: new Date(serverLastUpdated || newId),
+                    durationSeconds: Math.floor(serverElapsedMs / 1000),
+                  },
+                ]
+              : [],
+          };
+          lastBroadcastRef.current = buildSyncPayload(newTodo);
+
+          setTodos((prev) => [...prev, newTodo]);
+          setActiveTodoIdState(newId);
+          setStorageItem(ACTIVE_TODO_KEY, String(newId));
+        }
+      } else if (!hasInitialSyncCompletedRef.current) {
+        lastServerUpdatedRef.current = serverLastUpdated;
+        if (!currentActive?.isRunning) {
+          lastBroadcastRef.current = buildSyncPayload(currentActive);
+        } else {
+          // Local timer was already running on page load while server is idle — sync it to proxy & bridge now
+          const serialized = buildSyncPayload(currentActive);
+          lastBroadcastRef.current = serialized;
+          syncLocalToProxy(currentActive, serialized);
+        }
+      }
+
+      hasInitialSyncCompletedRef.current = true;
+    };
+
     /// <summary>
     /// Polls the local proxy server for background timer synchronization.
     /// Keeps polling even when the tab is in the background so extension actions are never missed.
@@ -126,206 +495,42 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           hasInitialSyncCompletedRef.current = true;
           return;
         }
-        if (pollStartedAt < lastLocalMutationAtRef.current) {
-          return;
-        }
-
-        const { todos: currentTodos, activeTodoId: currentActiveTodoId } = stateRef.current;
-        const currentActive = currentTodos.find((t) => t.id === currentActiveTodoId);
-        const serverLastUpdated = typeof serverTimer.lastUpdated === 'number' ? serverTimer.lastUpdated : 0;
-
-        // Case 1: Server timer is RUNNING
-        if (serverTimer.isRunning && serverTimer.issueId) {
-          const sameIssue = currentActive && String(currentActive.taskId) === String(serverTimer.issueId);
-
-          if (!sameIssue || !currentActive?.isRunning) {
-            lastServerUpdatedRef.current = serverLastUpdated;
-
-            const existingIndex = currentTodos.findIndex((t) => String(t.taskId) === String(serverTimer.issueId));
-            if (existingIndex >= 0) {
-              const targetTodo = currentTodos[existingIndex];
-              const syncedTodo: Todo = {
-                ...targetTodo,
-                isRunning: true,
-                startTime: serverTimer.startTime || Date.now(),
-                elapsedMs: Math.max(targetTodo.elapsedMs || 0, serverTimer.elapsedMs || 0),
-                taskSubject: serverTimer.issueSubject || targetTodo.taskSubject,
-                projectName: serverTimer.projectName || targetTodo.projectName,
-              };
-              lastBroadcastRef.current = buildSyncPayload(syncedTodo);
-
-              setTodos((prev) =>
-                prev.map((t) => {
-                  if (t.id === targetTodo.id) {
-                    return syncedTodo;
-                  }
-                  if (t.isRunning) {
-                    const now = Date.now();
-                    const sessionMs = t.startTime ? Math.max(0, now - t.startTime) : 0;
-                    return { ...t, isRunning: false, startTime: null, elapsedMs: (t.elapsedMs || 0) + sessionMs };
-                  }
-                  return t;
-                })
-              );
-              setActiveTodoIdState(targetTodo.id);
-              setStorageItem(ACTIVE_TODO_KEY, String(targetTodo.id));
-            } else {
-              const newId = Date.now();
-              const newTodo: Todo = {
-                id: newId,
-                taskId: String(serverTimer.issueId),
-                taskSubject: serverTimer.issueSubject || `Task #${serverTimer.issueId}`,
-                projectId: '',
-                projectName: serverTimer.projectName || 'Redmine Task',
-                note: '',
-                elapsedMs: serverTimer.elapsedMs || 0,
-                startTime: serverTimer.startTime || newId,
-                isRunning: true,
-                activities: Array.isArray(serverTimer.activities)
-                  ? serverTimer.activities.map((a: Record<string, unknown>) => ({
-                      text: typeof a.text === 'string' ? a.text : '',
-                      timestamp: a.timestamp ? new Date(a.timestamp as number | string) : new Date(),
-                      durationSeconds: typeof a.durationSeconds === 'number' ? a.durationSeconds : undefined,
-                    }))
-                  : [],
-              };
-              lastBroadcastRef.current = buildSyncPayload(newTodo);
-
-              setTodos((prev) => [
-                ...prev.map((t) => {
-                  if (t.isRunning) {
-                    const now = Date.now();
-                    const sessionMs = t.startTime ? Math.max(0, now - t.startTime) : 0;
-                    return { ...t, isRunning: false, startTime: null, elapsedMs: (t.elapsedMs || 0) + sessionMs };
-                  }
-                  return t;
-                }),
-                newTodo,
-              ]);
-              setActiveTodoIdState(newId);
-              setStorageItem(ACTIVE_TODO_KEY, String(newId));
-            }
-          }
-        }
-        // Case 2: Server timer is STOPPED, and either local timer was running for that issue OR server has newer stopped session data
-        else if (
-          !serverTimer.isRunning &&
-          serverTimer.issueId &&
-          ((currentActive && currentActive.isRunning && String(currentActive.taskId) === String(serverTimer.issueId)) ||
-            (serverLastUpdated > lastServerUpdatedRef.current && ((serverTimer.elapsedMs || 0) > 0 || serverTimer.lastNote)))
-        ) {
-          lastServerUpdatedRef.current = serverLastUpdated;
-
-          const existingIndex = currentTodos.findIndex((t) => String(t.taskId) === String(serverTimer.issueId));
-          if (existingIndex >= 0) {
-            const targetTodo = currentTodos[existingIndex];
-            const updatedActivities = [...(targetTodo.activities || [])];
-            if (serverTimer.lastNote && typeof serverTimer.lastNote === 'string') {
-              const alreadyPresent = updatedActivities.some(
-                (a) => a.text === serverTimer.lastNote && Math.abs(new Date(a.timestamp).getTime() - (serverTimer.lastUpdated || 0)) < 15000
-              );
-              if (!alreadyPresent) {
-                updatedActivities.push({
-                  text: serverTimer.lastNote,
-                  timestamp: new Date(serverTimer.lastUpdated || Date.now()),
-                  durationSeconds: Math.floor((serverTimer.elapsedMs || 0) / 1000),
-                });
-              }
-            }
-
-            const syncedTodo: Todo = {
-              ...targetTodo,
-              isRunning: false,
-              startTime: null,
-              elapsedMs: typeof serverTimer.elapsedMs === 'number' ? serverTimer.elapsedMs : targetTodo.elapsedMs,
-              activities: updatedActivities,
-            };
-            lastBroadcastRef.current = buildSyncPayload(syncedTodo);
-
-            setTodos((prev) => prev.map((t) => (t.id === targetTodo.id ? syncedTodo : t)));
-            setActiveTodoIdState(targetTodo.id);
-            setStorageItem(ACTIVE_TODO_KEY, String(targetTodo.id));
-          } else if ((serverTimer.elapsedMs || 0) > 0 || serverTimer.lastNote) {
-            const newId = Date.now();
-            const newTodo: Todo = {
-              id: newId,
-              taskId: String(serverTimer.issueId),
-              taskSubject: serverTimer.issueSubject || `Task #${serverTimer.issueId}`,
-              projectId: '',
-              projectName: serverTimer.projectName || 'Redmine Task',
-              note: serverTimer.lastNote || '',
-              elapsedMs: serverTimer.elapsedMs || 0,
-              startTime: null,
-              isRunning: false,
-              activities: serverTimer.lastNote
-                ? [
-                    {
-                      text: serverTimer.lastNote,
-                      timestamp: new Date(serverTimer.lastUpdated || newId),
-                      durationSeconds: Math.floor((serverTimer.elapsedMs || 0) / 1000),
-                    },
-                  ]
-                : [],
-            };
-            lastBroadcastRef.current = buildSyncPayload(newTodo);
-
-            setTodos((prev) => [...prev, newTodo]);
-            setActiveTodoIdState(newId);
-            setStorageItem(ACTIVE_TODO_KEY, String(newId));
-          }
-        } else if (
-          !serverTimer.isRunning &&
-          !serverTimer.issueId &&
-          currentActive &&
-          !currentActive.taskId &&
-          currentActive.isRunning &&
-          serverLastUpdated > lastServerUpdatedRef.current
-        ) {
-          lastServerUpdatedRef.current = serverLastUpdated;
-
-          const syncedTodo: Todo = {
-            ...currentActive,
-            isRunning: false,
-            startTime: null,
-            elapsedMs: typeof serverTimer.elapsedMs === 'number' ? serverTimer.elapsedMs : currentActive.elapsedMs,
-          };
-          lastBroadcastRef.current = buildSyncPayload(syncedTodo);
-
-          setTodos((prev) => prev.map((t) => (t.id === currentActive.id ? syncedTodo : t)));
-        } else if (!hasInitialSyncCompletedRef.current) {
-          // Initialize lastBroadcastRef to current local state if server is idle so we only broadcast real changes
-          lastServerUpdatedRef.current = serverLastUpdated;
-          if (!currentActive?.isRunning) {
-            lastBroadcastRef.current = buildSyncPayload(currentActive);
-          } else {
-            // Local timer was already running on page load while server is idle — sync it to proxy now
-            const serialized = buildSyncPayload(currentActive);
-            lastBroadcastRef.current = serialized;
-            fetch(`${PROXY_TIMER_ENDPOINT}/sync`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: serialized,
-            }).catch(() => {});
-          }
-        }
-
-        hasInitialSyncCompletedRef.current = true;
+        applyServerTimerState(serverTimer as Record<string, unknown>, { pollStartedAt });
       } catch {
         hasInitialSyncCompletedRef.current = true;
+      }
+    };
+
+    const handleExtensionMessage = (event: MessageEvent) => {
+      if (event.source !== window || event.origin !== window.location.origin) return;
+      const payload = event.data;
+      if (!payload || payload.source !== 'rtt-extension' || payload.type !== 'TIMER_STATE_UPDATED' || !payload.timer) {
+        return;
+      }
+      applyServerTimerState(payload.timer as Record<string, unknown>, { fromExtensionEvent: true });
+    };
+
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        pollServerTimer();
       }
     };
 
     pollServerTimer();
     const interval = setInterval(pollServerTimer, 2000);
     window.addEventListener('focus', pollServerTimer);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('message', handleExtensionMessage);
 
     return () => {
       clearInterval(interval);
       window.removeEventListener('focus', pollServerTimer);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('message', handleExtensionMessage);
     };
-  }, []);
+  }, [syncLocalToProxy]);
 
-  // Broadcast local changes to proxy server only after initial sync has completed
+  // Broadcast local changes to proxy server and extension bridge only after initial sync has completed
   useEffect(() => {
     if (!hasInitialSyncCompletedRef.current) return;
 
@@ -334,14 +539,8 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (serialized === lastBroadcastRef.current) return;
     lastBroadcastRef.current = serialized;
 
-    fetch(`${PROXY_TIMER_ENDPOINT}/sync`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: serialized,
-    }).catch(() => {
-      // Proxy server might be offline; fail silently
-    });
-  }, [todos, activeTodoId]);
+    syncLocalToProxy(currentActive, serialized);
+  }, [todos, activeTodoId, syncLocalToProxy]);
 
   // Global timer interval
   useEffect(() => {

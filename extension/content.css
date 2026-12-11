@@ -1,4 +1,4 @@
-/* Styling for injected Redmine Time Tracker controls and native Redmine-style modals */
+/* Compact Mantine-aligned styling for injected Redmine Time Tracker controls and modals */
 
 .rtt-toolbar-row {
   display: flex;
@@ -8,6 +8,7 @@
   width: 100%;
   margin-top: 6px;
   clear: right;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
 }
 
 .rtt-action-button {
@@ -15,53 +16,55 @@
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   font-size: 12px;
   font-weight: 600;
   line-height: 1.4;
-  border-radius: 4px;
+  border-radius: 8px;
   cursor: pointer;
   text-decoration: none !important;
-  transition: background-color 0.2s ease, border-color 0.2s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
   user-select: none;
   vertical-align: middle;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
 }
 
 .rtt-action-button * {
   pointer-events: none;
 }
 
-/* Idle / Start State */
+/* Idle / Start State (Mantine Blue) */
 .rtt-button-start {
-  background: #2e7d32;
+  background: #228be6;
   color: #ffffff !important;
-  border: 1px solid #1b5e20;
+  border: 1px solid #1c7ed6;
 }
 
 .rtt-button-start:hover {
-  background: #1b5e20;
+  background: #1c7ed6;
   color: #ffffff !important;
 }
 
-/* Running State - Clean single pulse indicator */
+/* Running State (Mantine Red) */
 .rtt-button-running {
-  background: #c62828;
+  background: #fa5252;
   color: #ffffff !important;
-  border: 1px solid #b71c1c;
+  border: 1px solid #e03131;
 }
 
 .rtt-button-running:hover {
-  background: #b71c1c;
+  background: #e03131;
   color: #ffffff !important;
 }
 
 .rtt-time-text {
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.3px;
   font-weight: 700;
 }
 
 .rtt-divider {
-  opacity: 0.6;
+  opacity: 0.65;
   margin: 0 1px;
 }
 
@@ -71,50 +74,50 @@
   text-underline-offset: 2px;
 }
 
-/* Running on Another Issue */
+/* Running on Another Issue (Mantine Orange) */
 .rtt-button-switch {
-  background: #e8590c;
+  background: #fd7e14;
   color: #ffffff !important;
-  border: 1px solid #d9480f;
+  border: 1px solid #f76707;
 }
 
 .rtt-button-switch:hover {
-  background: #d9480f;
+  background: #f76707;
   color: #ffffff !important;
 }
 
 /* Offline state */
 .rtt-button-offline {
   background: #868e96;
-  color: #f1f3f5 !important;
+  color: #f8f9fa !important;
   border: 1px solid #495057;
   cursor: pointer;
-  opacity: 0.85;
+  opacity: 0.9;
 }
 
-/* Single Pulse Dot Indicator */
+/* Expanding Pulse Ring Indicator matching FloatingSideTimer */
 .rtt-pulse-dot {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  background-color: #51cf66;
+  background-color: #ffffff;
   display: inline-block;
   flex-shrink: 0;
-  animation: rtt-dot-blink 1s ease-in-out infinite alternate;
+  animation: rtt-dot-pulse 1.8s ease-in-out infinite;
 }
 
 .rtt-pulse-dot-active {
-  background-color: #ff8787;
+  background-color: #ffffff;
 }
 
-@keyframes rtt-dot-blink {
-  from {
-    opacity: 0.4;
-    transform: scale(0.85);
-  }
-  to {
+@keyframes rtt-dot-pulse {
+  0%, 100% {
     opacity: 1;
-    transform: scale(1.15);
+    box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.55);
+  }
+  50% {
+    opacity: 0.75;
+    box-shadow: 0 0 0 4px rgba(255, 255, 255, 0);
   }
 }
 
@@ -124,44 +127,44 @@
   display: inline-block;
 }
 
-/* Redmine Native jQuery UI Modal Overlay & Dialog */
+/* Compact Mantine-styled Modal Overlay & Dialog */
 .rtt-modal-overlay {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.55);
+  inset: 0;
+  background: rgba(15, 23, 42, 0.52);
+  backdrop-filter: blur(2px);
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 100000;
-  font-family: Verdana, sans-serif;
-  font-size: 12px;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-size: 12.5px;
 }
 
 .rtt-modal-dialog.ui-dialog {
   position: relative !important;
-  width: 480px;
+  width: 440px;
   max-width: 92vw;
   padding: 0 !important;
-  border-radius: 4px;
-  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.45);
+  border-radius: 10px;
+  border: 1px solid #dee2e6;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.24);
   animation: rttFadeIn 0.15s ease-out;
   overflow: hidden;
+  font-family: inherit;
 }
 
 .rtt-modal-header.ui-dialog-titlebar {
-  padding: 8px 12px;
+  padding: 10px 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid rgba(128, 128, 128, 0.25);
+  border-bottom: 1px solid #dee2e6;
 }
 
 .rtt-modal-header .ui-dialog-title {
   font-size: 13px;
-  font-weight: bold;
+  font-weight: 700;
   margin: 0;
 }
 
@@ -169,16 +172,19 @@
   background: transparent;
   border: none;
   cursor: pointer;
-  padding: 0 4px;
+  padding: 2px 6px;
+  border-radius: 6px;
   text-decoration: none !important;
-  font-size: 18px;
+  font-size: 16px;
   line-height: 1;
   color: inherit;
   opacity: 0.7;
+  transition: opacity 0.15s ease, background-color 0.15s ease;
 }
 
 .rtt-modal-close:hover {
   opacity: 1;
+  background: rgba(134, 142, 150, 0.16);
 }
 
 .rtt-modal-body.ui-dialog-content {
@@ -187,17 +193,18 @@
 
 .rtt-modal-body h3.title {
   margin-top: 0;
-  margin-bottom: 10px;
-  font-size: 13px;
-  font-weight: bold;
-  padding-bottom: 4px;
-  border-bottom: 1px solid rgba(128, 128, 128, 0.25);
+  margin-bottom: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  padding-bottom: 5px;
+  border-bottom: 1px solid #e9ecef;
 }
 
 .rtt-modal-body .box {
-  padding: 10px 12px;
-  margin-bottom: 12px;
-  border-radius: 3px;
+  padding: 9px 11px;
+  margin-bottom: 10px;
+  border-radius: 8px;
+  border: 1px solid #e9ecef;
 }
 
 .rtt-modal-body .tabular p {
@@ -206,18 +213,25 @@
 }
 
 .rtt-modal-body .tabular label {
-  font-weight: bold;
+  font-weight: 600;
   margin-right: 8px;
 }
 
 .rtt-modal-body select,
 .rtt-modal-body textarea {
-  border: 1px solid rgba(128, 128, 128, 0.35);
-  border-radius: 3px;
-  padding: 5px 7px;
+  border: 1px solid #ced4da;
+  border-radius: 6px;
+  padding: 6px 8px;
   font-size: 12px;
   font-family: inherit;
   outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.rtt-modal-body select:focus,
+.rtt-modal-body textarea:focus {
+  border-color: #228be6;
+  box-shadow: 0 0 0 2px rgba(34, 139, 230, 0.18);
 }
 
 .rtt-modal-body textarea {
@@ -225,9 +239,9 @@
 }
 
 .rtt-modal-body p.buttons {
-  margin: 12px 0 0 0;
-  padding-top: 8px;
-  border-top: 1px solid rgba(128, 128, 128, 0.2);
+  margin: 10px 0 0 0;
+  padding-top: 10px;
+  border-top: 1px solid #e9ecef;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -235,87 +249,105 @@
 
 .rtt-modal-body p.buttons input[type="button"],
 .rtt-modal-body p.buttons input[type="submit"] {
-  padding: 4px 12px;
+  padding: 6px 12px;
   font-size: 12px;
-  font-weight: bold;
+  font-weight: 600;
   cursor: pointer;
-  border-radius: 3px;
+  border-radius: 6px;
+  border: 1px solid #1c7ed6;
+  background: #228be6;
+  color: #ffffff;
   font-family: inherit;
+  transition: background-color 0.15s ease;
+}
+
+.rtt-modal-body p.buttons input[type="button"]:hover,
+.rtt-modal-body p.buttons input[type="submit"]:hover {
+  background: #1c7ed6;
 }
 
 .rtt-modal-body a.button-cancel {
   margin-left: 6px;
   cursor: pointer;
-  text-decoration: underline;
+  text-decoration: none;
   font-size: 12px;
+  font-weight: 500;
 }
 
-/* Light Theme Redmine Modal Defaults */
+.rtt-modal-body a.button-cancel:hover {
+  text-decoration: underline;
+}
+
+/* Light Theme Modal */
 .rtt-modal-overlay.rtt-light .ui-widget-content {
   background-color: #ffffff;
-  color: #222222;
-  border-color: #dcdcdc;
+  color: #212529;
+  border-color: #dee2e6;
 }
 
 .rtt-modal-overlay.rtt-light .box {
-  background-color: #f6f6f6;
-  border-color: #e4e4e4;
+  background-color: #f8f9fa;
+  border-color: #e9ecef;
 }
 
 .rtt-modal-overlay.rtt-light .ui-dialog-titlebar {
-  background-color: #f0f4f8;
-  border-color: #bbd8e9;
-  color: #169;
+  background-color: #f8f9fa;
+  border-color: #dee2e6;
+  color: #212529;
 }
 
 .rtt-modal-overlay.rtt-light h3.title {
-  color: #169;
-  border-color: #bbd8e9;
+  color: #1971c2;
+  border-color: #e9ecef;
 }
 
 .rtt-modal-overlay.rtt-light select,
 .rtt-modal-overlay.rtt-light textarea {
   background-color: #ffffff;
-  color: #222222;
-  border-color: #cccccc;
+  color: #212529;
+  border-color: #ced4da;
 }
 
 .rtt-modal-overlay.rtt-light a.button-cancel {
-  color: #169;
+  color: #495057;
 }
 
-/* Dark Theme Redmine Modal (matches user's dark Redmine theme) */
+/* Dark Theme Modal (matches Mantine dark palette) */
 .rtt-modal-overlay.rtt-dark .ui-widget-content {
-  background-color: #282523;
-  color: #e6e6e6;
-  border-color: #484440;
+  background-color: #25262b;
+  color: #c1c2c5;
+  border-color: #373a40;
 }
 
 .rtt-modal-overlay.rtt-dark .box {
-  background-color: #1e1b19;
-  border-color: #3d3a36;
+  background-color: #1a1b1e;
+  border-color: #2c2e33;
 }
 
 .rtt-modal-overlay.rtt-dark .ui-dialog-titlebar {
-  background-color: #201d1b;
-  border-color: #3d3a36;
-  color: #64b5f6;
+  background-color: #1a1b1e;
+  border-color: #373a40;
+  color: #e9ecef;
 }
 
 .rtt-modal-overlay.rtt-dark h3.title {
-  color: #64b5f6;
-  border-color: #3d3a36;
+  color: #4dabf7;
+  border-color: #373a40;
 }
 
 .rtt-modal-overlay.rtt-dark select,
 .rtt-modal-overlay.rtt-dark textarea {
-  background-color: #332f2b;
-  color: #f0f0f0;
-  border-color: #484440;
+  background-color: #1a1b1e;
+  color: #e9ecef;
+  border-color: #373a40;
+}
+
+.rtt-modal-overlay.rtt-dark p.buttons {
+  border-top-color: #373a40;
 }
 
 .rtt-modal-overlay.rtt-dark a.button-cancel {
-  color: #64b5f6;
+  color: #909296;
 }
 
 @keyframes rttFadeIn {
@@ -330,31 +362,32 @@
 }
 
 /* ==========================================================================
-   Find & Replace in Time Entries Styles
+   Find & Replace in Time Entries Styles (Compact Mantine Style)
    ========================================================================== */
 
-/* Trigger button injected into Redmine .contextual or toolbar */
 .rtt-fr-trigger-btn {
-  background: #1971c2 !important;
+  background: #228be6 !important;
   color: #ffffff !important;
-  border: 1px solid #1864ab !important;
+  border: 1px solid #1c7ed6 !important;
+  border-radius: 8px !important;
   margin-left: 6px;
   display: inline-flex !important;
   align-items: center;
   gap: 5px;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   font-weight: 600;
   cursor: pointer;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
 }
 
 .rtt-fr-trigger-btn:hover {
-  background: #1864ab !important;
+  background: #1c7ed6 !important;
   color: #ffffff !important;
 }
 
 .rtt-fr-trigger-btn.rtt-active {
-  background: #2b8a3e !important;
-  border-color: #237032 !important;
+  background: #12b886 !important;
+  border-color: #0ca678 !important;
 }
 
 .rtt-fr-fallback-wrapper {
@@ -365,38 +398,39 @@
 
 /* Main Find & Replace Docked Panel */
 .rtt-fr-panel {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   background: #ffffff;
   color: #212529;
-  border: 1px solid #ced4da;
-  border-top: 3px solid #1971c2;
-  border-radius: 6px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-  margin-bottom: 15px;
-  padding: 12px 16px;
-  animation: rttFadeIn 0.2s ease-out;
+  border: 1px solid #dee2e6;
+  border-left: 3.5px solid #228be6;
+  border-radius: 8px;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  animation: rttFadeIn 0.16s ease-out;
   position: relative;
   z-index: 100;
 }
 
 .rtt-fr-panel.rtt-dark {
-  background: #282523;
-  color: #e6e6e6;
-  border-color: #484440;
-  border-top-color: #64b5f6;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  background: #25262b;
+  color: #c1c2c5;
+  border-color: #373a40;
+  border-left-color: #339af0;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.36);
 }
 
 .rtt-fr-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 10px;
-  padding-bottom: 8px;
+  margin-bottom: 8px;
+  padding-bottom: 7px;
   border-bottom: 1px solid #e9ecef;
 }
 
 .rtt-fr-panel.rtt-dark .rtt-fr-header {
-  border-bottom-color: #3d3a36;
+  border-bottom-color: #373a40;
 }
 
 .rtt-fr-title-group {
@@ -408,51 +442,51 @@
 .rtt-fr-title {
   font-size: 13px;
   font-weight: 700;
-  color: #1971c2;
-  letter-spacing: -0.1px;
+  color: #212529;
+  letter-spacing: -0.01em;
 }
 
 .rtt-fr-panel.rtt-dark .rtt-fr-title {
-  color: #64b5f6;
+  color: #e9ecef;
 }
 
 .rtt-fr-badge {
   font-size: 11px;
   font-weight: 600;
-  background: #e7f5ff;
-  color: #1c7ed6;
+  background: rgba(34, 139, 230, 0.1);
+  color: #228be6;
   padding: 2px 8px;
-  border-radius: 10px;
-  border: 1px solid #a5d8ff;
+  border-radius: 999px;
+  border: 1px solid rgba(34, 139, 230, 0.25);
 }
 
 .rtt-fr-badge.rtt-has-matches {
   background: #e6fcf5;
-  color: #0ca678;
-  border-color: #63e6be;
+  color: #099268;
+  border-color: #96f2d7;
 }
 
 .rtt-fr-panel.rtt-dark .rtt-fr-badge {
-  background: #1e3a5f;
-  color: #90caf9;
-  border-color: #2b5282;
+  background: rgba(51, 154, 240, 0.16);
+  color: #4dabf7;
+  border-color: rgba(51, 154, 240, 0.35);
 }
 
 .rtt-fr-panel.rtt-dark .rtt-fr-badge.rtt-has-matches {
-  background: #14382c;
-  color: #69db7c;
-  border-color: #2b755b;
+  background: rgba(18, 184, 134, 0.16);
+  color: #63e6be;
+  border-color: rgba(18, 184, 134, 0.35);
 }
 
 .rtt-fr-close-btn {
   background: transparent;
   border: none;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
   cursor: pointer;
   color: #868e96;
   padding: 2px 6px;
-  border-radius: 4px;
+  border-radius: 6px;
 }
 
 .rtt-fr-close-btn:hover {
@@ -461,7 +495,7 @@
 }
 
 .rtt-fr-panel.rtt-dark .rtt-fr-close-btn:hover {
-  background: #3d3a36;
+  background: #373a40;
   color: #ffffff;
 }
 
@@ -469,7 +503,7 @@
 .rtt-fr-inputs-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  gap: 10px;
   margin-bottom: 8px;
 }
 
@@ -482,7 +516,7 @@
 .rtt-fr-input-group {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 
 .rtt-fr-input-group label {
@@ -492,16 +526,18 @@
 }
 
 .rtt-fr-panel.rtt-dark .rtt-fr-input-group label {
-  color: #adb5bd;
+  color: #a6a7ab;
 }
 
 .rtt-fr-input {
   width: 100%;
   box-sizing: border-box;
-  padding: 6px 10px;
+  height: 30px;
+  padding: 0 9px;
   font-size: 12px;
+  font-family: inherit;
   border: 1px solid #ced4da;
-  border-radius: 4px;
+  border-radius: 6px;
   background: #ffffff;
   color: #212529;
   outline: none;
@@ -509,31 +545,31 @@
 }
 
 .rtt-fr-input:focus {
-  border-color: #339af0;
-  box-shadow: 0 0 0 2px rgba(51, 154, 240, 0.2);
+  border-color: #228be6;
+  box-shadow: 0 0 0 2px rgba(34, 139, 230, 0.18);
 }
 
 .rtt-fr-panel.rtt-dark .rtt-fr-input {
-  background: #1e1b19;
-  color: #f0f0f0;
-  border-color: #484440;
+  background: #1a1b1e;
+  color: #e9ecef;
+  border-color: #373a40;
 }
 
 .rtt-fr-panel.rtt-dark .rtt-fr-input:focus {
-  border-color: #64b5f6;
-  box-shadow: 0 0 0 2px rgba(100, 181, 246, 0.25);
+  border-color: #339af0;
+  box-shadow: 0 0 0 2px rgba(51, 154, 240, 0.25);
 }
 
 .rtt-fr-error {
   background: #fff5f5;
-  color: #c92a2a;
+  color: #e03131;
   border: 1px solid #ffc9c9;
-  border-left: 4px solid #fa5252;
-  border-radius: 4px;
-  padding: 8px 12px;
+  border-left: 3.5px solid #fa5252;
+  border-radius: 6px;
+  padding: 7px 10px;
   font-size: 12px;
   font-weight: 500;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -542,18 +578,18 @@
 }
 
 .rtt-fr-panel.rtt-dark .rtt-fr-error {
-  background: #3b1818;
+  background: rgba(250, 82, 82, 0.15);
   color: #ff8787;
-  border-color: #5c2424;
-  border-left-color: #ff6b6b;
+  border-color: rgba(250, 82, 82, 0.3);
+  border-left-color: #fa5252;
 }
 
 .rtt-fr-input.rtt-input-invalid {
   border-color: #fa5252 !important;
-  box-shadow: 0 0 0 2px rgba(250, 82, 82, 0.25) !important;
+  box-shadow: 0 0 0 2px rgba(250, 82, 82, 0.22) !important;
 }
 
-/* Controls row (checkboxes + buttons) */
+/* Controls row */
 .rtt-fr-controls-row {
   display: flex;
   align-items: center;
@@ -565,7 +601,7 @@
 .rtt-fr-checkboxes {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
 }
 
 .rtt-fr-checkbox-label {
@@ -580,22 +616,25 @@
 .rtt-fr-checkbox-label input[type="checkbox"] {
   margin: 0;
   cursor: pointer;
+  accent-color: #228be6;
 }
 
 .rtt-fr-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .rtt-fr-btn {
-  padding: 5px 12px;
+  height: 28px;
+  padding: 0 11px;
   font-size: 12px;
   font-weight: 600;
-  border-radius: 4px;
+  font-family: inherit;
+  border-radius: 6px;
   border: 1px solid transparent;
   cursor: pointer;
-  transition: background-color 0.15s ease;
+  transition: background-color 0.15s ease, opacity 0.15s ease;
 }
 
 .rtt-fr-btn:disabled {
@@ -606,7 +645,7 @@
 .rtt-fr-btn-secondary {
   background: #f1f3f5;
   color: #495057;
-  border-color: #ced4da;
+  border-color: #dee2e6;
 }
 
 .rtt-fr-btn-secondary:hover:not(:disabled) {
@@ -614,40 +653,45 @@
 }
 
 .rtt-fr-panel.rtt-dark .rtt-fr-btn-secondary {
-  background: #332f2b;
-  color: #ced4da;
-  border-color: #484440;
+  background: #2c2e33;
+  color: #c1c2c5;
+  border-color: #373a40;
+}
+
+.rtt-fr-panel.rtt-dark .rtt-fr-btn-secondary:hover:not(:disabled) {
+  background: #373a40;
 }
 
 .rtt-fr-btn-primary {
-  background: #0ca678;
+  background: #12b886;
   color: #ffffff;
-  border-color: #099268;
+  border-color: #0ca678;
 }
 
 .rtt-fr-btn-primary:hover:not(:disabled) {
-  background: #099268;
+  background: #0ca678;
 }
 
-/* Row-level Find & Replace preview container (injected into matching table cells) */
+/* Row-level Find & Replace preview container */
 .rtt-row-fr-container {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   background: #f8f9fa;
-  border: 1px solid #ced4da;
-  border-left: 3px solid #0ca678;
-  border-radius: 4px;
+  border: 1px solid #dee2e6;
+  border-left: 3px solid #12b886;
+  border-radius: 6px;
   padding: 4px 8px;
   margin-top: 4px;
   animation: rttFadeIn 0.15s ease-out;
   box-sizing: border-box;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
 }
 
 .rtt-dark .rtt-row-fr-container {
-  background: #1e1b19;
-  border-color: #3d3a36;
+  background: #1a1b1e;
+  border-color: #373a40;
   border-left-color: #20c997;
 }
 
@@ -671,13 +715,13 @@
 }
 
 .rtt-diff-arrow {
-  color: #0ca678;
+  color: #12b886;
   font-weight: 700;
   flex-shrink: 0;
 }
 
 .rtt-diff-val {
-  color: #087f5b;
+  color: #099268;
   font-weight: 700;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -685,14 +729,14 @@
 }
 
 .rtt-dark .rtt-diff-val {
-  color: #69db7c;
+  color: #63e6be;
 }
 
 .rtt-row-fr-btn {
-  background: #0ca678;
+  background: #12b886;
   color: #ffffff;
-  border: 1px solid #099268;
-  border-radius: 3px;
+  border: 1px solid #0ca678;
+  border-radius: 6px;
   padding: 2px 8px;
   font-size: 11px;
   font-weight: 600;
@@ -702,7 +746,7 @@
 }
 
 .rtt-row-fr-btn:hover:not(:disabled) {
-  background: #099268;
+  background: #0ca678;
 }
 
 .rtt-row-fr-btn:disabled {
@@ -716,5 +760,5 @@ tr.rtt-matched-row td.comments {
 }
 
 .rtt-dark tr.rtt-matched-row td.comments {
-  background-color: #332d18 !important;
+  background-color: rgba(250, 176, 5, 0.14) !important;
 }

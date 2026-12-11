@@ -554,32 +554,40 @@ app.get('/health', (req, res) => {
 });
 
 /**
+ * Returns timer payload augmented with dynamically computed elapsed counters.
+ */
+function withComputedElapsed(timer) {
+  const now = Date.now();
+  const sessionMs = timer.isRunning && timer.startTime ? Math.max(0, now - timer.startTime) : 0;
+  const totalMs = (timer.elapsedMs || 0) + sessionMs;
+  return {
+    ...timer,
+    currentElapsedSeconds: Math.floor(totalMs / 1000),
+    totalElapsedMs: totalMs
+  };
+}
+
+/**
  * GET /timer - Returns the current timer state and dynamically computed elapsed seconds.
  */
 app.get('/timer', (req, res) => {
-  const now = Date.now();
-  const sessionMs = currentTimer.isRunning && currentTimer.startTime ? Math.max(0, now - currentTimer.startTime) : 0;
-  const totalMs = (currentTimer.elapsedMs || 0) + sessionMs;
-
-  res.json({
-    ...currentTimer,
-    currentElapsedSeconds: Math.floor(totalMs / 1000),
-    totalElapsedMs: totalMs
-  });
+  res.json(withComputedElapsed(currentTimer));
 });
 
 /**
  * POST /timer/start - Starts or resumes timer for a task.
  */
 app.post('/timer/start', (req, res) => {
-  const { issueId, issueSubject, projectName, activityId, activityName } = req.body || {};
+  const { issueId, issueSubject, projectName, activityId, activityName, resume } = req.body || {};
   const now = Date.now();
 
-  const isSameTask = Boolean(issueId) && String(currentTimer.issueId) === String(issueId);
+  const isSameIssue = Boolean(issueId) && String(currentTimer.issueId) === String(issueId);
+  const isSameTaskless = !issueId && !currentTimer.issueId && Boolean(resume) && (currentTimer.elapsedMs || 0) > 0;
+  const isSameTask = isSameIssue || isSameTaskless;
 
   if (currentTimer.isRunning && isSameTask) {
     // Already running this task
-    return res.json({ status: 'already_running', timer: currentTimer });
+    return res.json({ status: 'already_running', timer: withComputedElapsed(currentTimer) });
   }
 
   // If running another task, accumulate its elapsed time first
@@ -604,7 +612,7 @@ app.post('/timer/start', (req, res) => {
 
   saveTimerState();
   console.log(`▶️ Timer started for issue #${issueId}: "${currentTimer.issueSubject}"`);
-  res.json({ status: 'started', timer: currentTimer });
+  res.json({ status: 'started', timer: withComputedElapsed(currentTimer) });
 });
 
 /**
@@ -640,7 +648,7 @@ app.post('/timer/stop', (req, res) => {
 
   saveTimerState();
   console.log(`⏹️ Timer stopped for issue #${currentTimer.issueId}${currentTimer.lastNote ? ` with note: "${currentTimer.lastNote}"` : ''}`);
-  res.json({ status: 'stopped', timer: currentTimer });
+  res.json({ status: 'stopped', timer: withComputedElapsed(currentTimer) });
 });
 
 /**
@@ -649,14 +657,34 @@ app.post('/timer/stop', (req, res) => {
 app.post('/timer/sync', (req, res) => {
   const update = req.body;
   if (update && typeof update === 'object') {
-    currentTimer = {
+    const prevIssueId = currentTimer.issueId ? String(currentTimer.issueId) : null;
+    const nextIssueId = update.issueId ? String(update.issueId) : null;
+    const isResetToIdle = !update.isRunning && !nextIssueId && !(Number(update.elapsedMs) > 0);
+    const issueChanged = nextIssueId !== prevIssueId;
+
+    const nextTimer = {
       ...currentTimer,
       ...update,
+      issueId: nextIssueId,
       lastUpdated: Date.now()
     };
+
+    if (isResetToIdle) {
+      nextTimer.lastNote = null;
+      nextTimer.activities = [];
+    } else if (issueChanged) {
+      if (update.lastNote === undefined) {
+        nextTimer.lastNote = null;
+      }
+      if (!Array.isArray(update.activities)) {
+        nextTimer.activities = [];
+      }
+    }
+
+    currentTimer = nextTimer;
     saveTimerState();
   }
-  res.json({ status: 'synced', timer: currentTimer });
+  res.json({ status: 'synced', timer: withComputedElapsed(currentTimer) });
 });
 
 /**
